@@ -1,7 +1,8 @@
 (()=>{'use strict';
 /* 개념 데이터는 assets/concepts.js(window.ATLAS_DATA)에 있습니다. 이 파일은 화면 동작만 담당합니다. */
 const DATA=window.ATLAS_DATA;
-const COLORS={root:'#78d7ff',a:'#57dbc3',b:'#f4ad78',c:'#ae9bff',cyan:'#78d7ff',rose:'#ff9eaf',yellow:'#f8dc8e',blue:'#83adff'};
+// 편집 창의 색 견본 (화면 색은 atlas.css의 [data-color] 토큰이 정합니다)
+const COLORS={root:'#787671',a:'#2e9e57',b:'#d9730d',c:'#3a7fd5',rose:'#d4497f',yellow:'#c29b0c'};
 const root=DATA.root;
 const defaultNodes=DATA.nodes.map(n=>({...n,builtIn:true}));
 const defaultLinks=DATA.links.map(([a,b])=>({a,b}));
@@ -77,6 +78,24 @@ const mapCamera={scale:1,x:0,y:0};
 const MAP_ZOOM_MIN=.01,MAP_ZOOM_MAX=1.5;
 let mapPointer=null;
 const zoomClamp=(value)=>Math.min(MAP_ZOOM_MAX,Math.max(MAP_ZOOM_MIN,value));
+/* 방사형 배치에서 같은 둘레의 카드가 겹치면, 겹친 만큼 서로 밀어냅니다. (가운데 카드는 고정) */
+function separateCards(positions){
+ const gapX=2*CARD_HALF_W+24,gapY=2*CARD_HALF_H+20,items=[...positions].map(([id,p])=>({id,p}));
+ for(let round=0;round<40;round++){
+  let moved=false;
+  for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
+   const a=items[i].p,b=items[j].p,dx=b.x-a.x,dy=b.y-a.y;
+   const ox=gapX-Math.abs(dx),oy=gapY-Math.abs(dy);
+   if(ox<=0||oy<=0)continue;
+   moved=true;
+   const fixedA=items[i].id===root,fixedB=items[j].id===root;
+   const shareA=fixedA?0:fixedB?1:.5,shareB=1-shareA;
+   if(ox<oy){const s=(dx>=0?1:-1)*ox;a.x-=s*shareA;b.x+=s*shareB}
+   else{const s=(dy>=0?1:-1)*oy;a.y-=s*shareA;b.y+=s*shareB}
+  }
+  if(!moved)break;
+ }
+}
 function mapGraphLayout(){
  const area=el('mapArea'),centerX=area.clientWidth/2,centerY=area.clientHeight/2;
  const positions=new Map(),kids=new Map(),weights=new Map(),active=new Set();
@@ -90,7 +109,8 @@ function mapGraphLayout(){
   active.delete(id);weights.set(id,value);return value;
  }
  weight(root);
- function radius(level){return level===0?0:level===1?340:level===2?1010:level===3?2200:2200+(level-3)*(1250+level*400)}
+ const ringScale=area.clientWidth<620?.72:1; // 좁은 화면은 고리를 좁혀 첫 화면이 덜 작아 보이게
+ function radius(level){return ringScale*(level===0?0:level===1?340:level===2?1010:level===3?2200:2200+(level-3)*(1250+level*400))}
  const visited=new Set();
  function place(n,level,a0,a1){
   if(visited.has(n.id))return;
@@ -117,6 +137,7 @@ function mapGraphLayout(){
   const first=-Math.PI/2-each/2;
   subjects.forEach((node,i)=>place(node,1,first+i*each,first+(i+1)*each));
  }
+ separateCards(positions);
  for(const [id,p] of positions){
   const shift=manualCardOffsets[id];
   if(shift){p.x+=shift.dx;p.y+=shift.dy}
@@ -127,13 +148,13 @@ function makeSVG(tag,attrs,container){const e=document.createElementNS('http://w
 function mapCard(n,p){
  const sub=children(n.id),expanded=expandedConcepts.has(n.id),selected=n.id===focus;
  const btn=document.createElement('button');
- btn.type='button';btn.className='node mind-node'+(selected?' selected':'')+(expanded?' expanded':'');
- btn.style.left=p.x+'px';btn.style.top=p.y+'px';btn.style.setProperty('--hue',colorOf(n));btn.dataset.conceptId=n.id;
+ btn.type='button';btn.className='node mind-node'+(selected?' selected':'')+(expanded?' expanded':'')+(n.id===root?' is-root':'');
+ btn.style.left=p.x+'px';btn.style.top=p.y+'px';btn.dataset.color=n.color||'root';btn.dataset.conceptId=n.id;
  btn.setAttribute('aria-label',n.title+(sub.length?', 하위 '+sub.length+'개 '+(expanded?'접기':'펼치기'):' 설명 보기'));
  if(sub.length)btn.setAttribute('aria-expanded',String(expanded));
  const title=document.createElement('span');title.className='node-name';title.textContent=n.title;
  const meta=document.createElement('span');meta.className='node-meta';
- meta.textContent=sub.length?(expanded?'− 펼쳐진 개념':'＋ '+sub.length+'개 개념'):'개념 보기';
+ meta.textContent=sub.length?(expanded?'하위 '+sub.length+'개 · 접기':'하위 '+sub.length+'개'):'설명 보기';
  btn.append(title,meta);
  btn.addEventListener('pointerdown',event=>{
   if(event.button!==0||event.pointerType==='touch'&&event.isPrimary===false)return;
@@ -192,12 +213,12 @@ function mapCard(n,p){
  el('nodes').append(btn);
  const connect=document.createElement('button');
  connect.type='button';
- connect.className='map-connect-handle';
+ connect.className='map-connect-handle'+(n.id===focus?' is-current':'');
  connect.textContent='+';
  connect.title='다른 개념 카드로 드래그하여 연결';
  connect.setAttribute('aria-label',n.title+'에서 다른 개념으로 연결');
  connect.dataset.sourceId=n.id;
- connect.style.left=(p.x+116)+'px';
+ connect.style.left=(p.x+CARD_HALF_W)+'px';
  connect.style.top=p.y+'px';
  connect.addEventListener('pointerdown',e=>startConnectionDrag(e,n.id,connect));
  connect.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
@@ -208,7 +229,7 @@ let activeConnection=null;
 function positionConnectHandles(){
  for(const handle of el('nodes').querySelectorAll('.map-connect-handle')){
   const p=mapPositions.get(handle.dataset.sourceId);
-  if(p){handle.style.left=(p.x+116)+'px';handle.style.top=p.y+'px'}
+  if(p){handle.style.left=(p.x+CARD_HALF_W)+'px';handle.style.top=p.y+'px'}
  }
 }
 function drawConnectionPreview(fromId,clientX,clientY){
@@ -301,11 +322,12 @@ function startConnectionDrag(e,source,handle){
  handle.addEventListener('pointercancel',cancel);
  handle.addEventListener('lostpointercapture',cancel);
 }
+const CARD_HALF_W=108,CARD_HALF_H=44; // atlas.css의 --card-w/--card-h 절반
 function mapConnection(from,to,container,variant,color){
  // Connect at the outside of each actual rectangle, not at the center.
  // Neutral, low-contrast connectors reduce visual noise between text cards.
  function edgePoint(a,b){
-  const halfW=(a.id===focus?123:112),halfH=(a.id===focus?62:56);
+  const halfW=CARD_HALF_W,halfH=CARD_HALF_H;
   const dx=b.x-a.x,dy=b.y-a.y;
   const factor=1/Math.max(Math.abs(dx)/(halfW+4),Math.abs(dy)/(halfH+4),.000001);
   return {x:a.x+dx*factor,y:a.y+dy*factor};
@@ -318,7 +340,7 @@ function mapConnection(from,to,container,variant,color){
  const d=Math.abs(dx)>32
   ? 'M '+fromEdge.x+' '+fromEdge.y+' C '+(fromEdge.x+Math.sign(dx)*bend)+' '+fromEdge.y+' '+(toEdge.x-Math.sign(dx)*bend)+' '+toEdge.y+' '+toEdge.x+' '+toEdge.y
   : 'M '+fromEdge.x+' '+fromEdge.y+' Q '+((fromEdge.x+toEdge.x)/2)+' '+((fromEdge.y+toEdge.y)/2)+' '+toEdge.x+' '+toEdge.y;
- const visual=makeSVG('path',{d,class:(variant?'concept-crosslink':'concept-branch')+((from.id===focus||to.id===focus)?' active-concept-line':''),stroke:variant?'#777983':'#9799a3',fill:'none'},container);
+ const visual=makeSVG('path',{d,class:(variant?'concept-crosslink':'concept-branch')+((from.id===focus||to.id===focus)?' active-concept-line':''),fill:'none'},container);
  if(variant&&color&&color.a&&color.b){
   const titleA=byId(color.a)?.title||'',titleB=byId(color.b)?.title||'';
   const hit=makeSVG('path',{d,class:'concept-link-hit',stroke:'transparent','stroke-width':'21',fill:'none','pointer-events':'stroke','aria-label':titleA+'와 '+titleB+' 연결 삭제'},container);
@@ -389,7 +411,8 @@ function fitMapToContent(){
  const values=[...mapPositions.values()];
  const minX=Math.min(...values.map(p=>p.x))-130,maxX=Math.max(...values.map(p=>p.x))+130;
  const minY=Math.min(...values.map(p=>p.y))-110,maxY=Math.max(...values.map(p=>p.y))+110;
- mapCamera.scale=zoomClamp(Math.min(1,(w-50)/Math.max(1,maxX-minX),(h-80)/Math.max(1,maxY-minY)));
+ const fit=Math.min(1,(w-50)/Math.max(1,maxX-minX),(h-80)/Math.max(1,maxY-minY));
+ mapCamera.scale=zoomClamp(w<620?Math.max(fit,.7):fit); // 휴대폰에서는 글자가 읽히는 크기 아래로 줄이지 않음
  mapCamera.x=-((minX+maxX)/2-w/2)*mapCamera.scale;
  mapCamera.y=-((minY+maxY)/2-h/2)*mapCamera.scale;
  applyMapCamera();
@@ -415,31 +438,151 @@ function selectConcept(id){
  }
 }
 function expandAllMindmap(){for(const n of nodes)if(children(n.id).length)expandedConcepts.add(n.id);focus=root;renderMap();renderDetail();fitMapToContent()}
-function makeSection(title,content){if(!content)return null;const div=document.createElement('section');div.className='detail-section';const heading=document.createElement('h3');heading.className='section-heading';heading.textContent=title;div.append(heading);const body=document.createElement('div');body.className='section-copy';body.textContent=content;div.append(body);return div}
-// Expanded educational explanation takes priority over one-line summary.
-function conceptOverview(n){
- const intro=(n.short||'').trim(),detail=(n.detail||'').trim();
- return [intro,detail&&detail!==intro?detail:''].filter(Boolean).join('\n\n')||'이 개념의 설명을 추가해 보세요.';
+/* ───────── 오른쪽 패널: 개념 정리 ───────── */
+const SVG_NS='http://www.w3.org/2000/svg';
+const ICONS={
+ edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 1 1 3 3L7 19l-4 1 1-4Z"/>',
+ up:'<path d="m9 14-5-5 5-5"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+ book:'<path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2Z"/><path d="M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7Z"/>',
+ target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+ bulb:'<path d="M9 18h6m-5 3h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3Z"/>',
+ pin:'<path d="M12 17v5"/><path d="M9 10.8V5h6v5.8l2 3.2H7Z"/><path d="M8 2h8"/>',
+ spark:'<path d="M12 3v4m0 10v4M3 12h4m10 0h4M5.6 5.6l2.8 2.8m7.2 7.2 2.8 2.8m0-12.8-2.8 2.8m-7.2 7.2-2.8 2.8"/>',
+ list:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01"/>',
+ check:'<path d="M20 6 9 17l-5-5"/>',
+ chev:'<path d="m9 6 6 6-6 6"/>',
+ arrow:'<path d="M7 17 17 7M8 7h9v9"/>',
+ link:'<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+ tree:'<path d="M5 3v12a3 3 0 0 0 3 3h11"/><path d="M5 9h8a3 3 0 0 1 3 3"/>',
+ star:'<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9Z"/>',
+ quiz:'<path d="M9 9a3 3 0 1 1 4 2.8c-.6.3-1 .9-1 1.6V14"/><path d="M12 18h.01"/><circle cx="12" cy="12" r="10"/>'
+};
+function icon(name){const s=document.createElementNS(SVG_NS,'svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');s.setAttribute('class','icon');s.innerHTML=ICONS[name]||'';return s}
+function make(tag,className,text){const e=document.createElement(tag);if(className)e.className=className;if(text!=null)e.textContent=text;return e}
+function iconButton(name,label,onClick){const b=make('button','icon-btn');b.type='button';b.title=label;b.setAttribute('aria-label',label);b.append(icon(name));b.onclick=onClick;return b}
+function makeSection(title,iconName,content,variant){
+ if(!content)return null;
+ const sec=make('section','detail-section');
+ const h=make('h3','section-heading');h.append(icon(iconName),title);sec.append(h);
+ if(variant==='callout'){const box=make('div','callout');box.append(icon('bulb'),make('p','section-copy',content));sec.append(box)}
+ else if(variant==='memory')sec.append(make('p','memory-line',content));
+ else sec.append(make('p','section-copy',content));
+ return sec;
 }
-function questionText(q){
- const head='['+q.round+'회 '+(q.no?q.no+'번':q.label||'')+(q.answer?' · 정답 '+q.answer+'번':'')+']';
- const options=(q.options||[]).map((t,i)=>(q.options.length===4?(i+1)+'번':'가나다라마바사'[i])+' · '+t).join('\n');
- return [head,options,q.note?'해설 · '+q.note:''].filter(Boolean).join('\n');
+function optionMark(q,i){return q.options.length===4?String(i+1):'가나다라마바사'[i]}
+function renderQuestions(list){
+ if(!list.length)return null;
+ const sec=make('section','detail-section');
+ const box=make('details','quiz');
+ const sum=make('summary');sum.append(icon('quiz'),'기출 문제로 확인하기',make('span','count',list.length+'문제'),icon('chev'));
+ sum.lastChild.classList.add('chev');
+ const ol=make('ol','quiz-list');
+ for(const q of list){
+  const li=make('li','quiz-item');
+  const head=make('p','quiz-head',q.round+'회 '+(q.no?q.no+'번':(q.label||'')));
+  if(q.answer){const a=make('span','answer');a.append('· 정답 '+optionMark(q,q.answer-1));head.append(a)}
+  li.append(head);
+  if(q.options?.length){
+   const opts=make('ol','quiz-options');
+   q.options.forEach((t,i)=>{
+    const o=make('li',q.answer===i+1?'is-answer':'');
+    o.append(make('span','num',optionMark(q,i)),make('span','',t));
+    if(q.answer===i+1)o.append(make('span','visually-hidden',' (정답)'));
+    opts.append(o);
+   });
+   li.append(opts);
+  }
+  if(q.note)li.append(make('p','quiz-note',q.note));
+  ol.append(li);
+ }
+ box.append(sum,ol);sec.append(box);
+ return sec;
 }
-function renderDetail(){const n=byId(focus)||byId(root);window.dispatchEvent(new CustomEvent('atlas:concept',{detail:{id:n.id,title:n.title}}));const detail=el('detail');detail.style.setProperty('--detail-hue',colorOf(n));el('childAddBtn').style.removeProperty('background');const head=el('detailHeader');head.replaceChildren();const top=document.createElement('div');top.className='panel-top';const subject=document.createElement('div');subject.className='chapter-label';const belonging=course(n);subject.textContent=n.id===root?'ADsP 전체 학습':(belonging&&belonging.id!==root?belonging.title:'ADsP 전체 학습');const controls=document.createElement('div');controls.className='panel-buttons';const edit=document.createElement('button');edit.className='icon-btn';edit.textContent='✎';edit.title='개념 수정';edit.setAttribute('aria-label','개념 수정');edit.onclick=()=>openEditor('edit',n.id);controls.append(edit);const parent=byId(n.parent);if(parent){const back=document.createElement('button');back.className='icon-btn';back.textContent='↶';back.title='상위 개념으로';back.onclick=()=>navigate(parent.id);controls.append(back)}const hide=document.createElement('button');hide.className='icon-btn mobile-close';hide.textContent='×';hide.title='설명 패널 닫기';hide.onclick=()=>{panelOpen=false;detail.classList.remove('mobile-open')};controls.append(hide);top.append(subject,controls);head.append(top);const title=document.createElement('h2');title.className='detail-title';title.textContent=n.title;head.append(title);
+function conceptChips(title,iconName,items,extra){
+ if(!items.length&&!extra)return null;
+ const sec=make('section','detail-section');
+ const h=make('h3','section-heading');h.append(icon(iconName),title);sec.append(h);
+ const row=make('div','chip-list');
+ for(const item of items){const c=make('button','chip');c.type='button';c.append(item.title,icon('arrow'));c.onclick=()=>navigate(item.id);row.append(c)}
+ if(extra)row.append(extra);
+ sec.append(row);return sec;
+}
+function roundsOf(n){
+ const set=new Set(n.rounds||[]);for(const q of questionsByNode.get(n.id)||[])set.add(q.round);
+ return [...set].sort((a,b)=>a-b);
+}
+function renderDetail(){
+ const n=byId(focus)||byId(root);
+ window.dispatchEvent(new CustomEvent('atlas:concept',{detail:{id:n.id,title:n.title}}));
+ const detail=el('detail');
+ const head=el('detailHeader');head.replaceChildren();
+
+ const top=make('div','panel-top');
+ const belonging=course(n);
+ const subject=(n.id===root||!belonging||belonging.id===root)?null:belonging;
+ const tag=make('span','tag',subject?subject.title:'ADsP 전체');tag.dataset.color=subject?.color||'root';
+ const controls=make('div','panel-buttons');
+ const parent=byId(n.parent);
+ if(parent)controls.append(iconButton('up','상위 개념으로: '+parent.title,()=>navigate(parent.id)));
+ controls.append(iconButton('edit','이 개념 고치기',()=>openEditor('edit',n.id)));
+ top.append(tag,controls);
+
+ const title=make('h2','detail-title',n.title);
+ head.append(top,title);
+ if(n.short)head.append(make('p','detail-intro',n.short));
+ const meta=make('p','detail-meta');
+ const kids=children(n.id);
+ if(n.priority){const s=make('span');s.append(icon('star'),'중요도 '+n.priority.length+'/3');meta.append(s)}
+ const rounds=roundsOf(n);
+ if(rounds.length){const s=make('span');s.append(icon('target'),'기출 '+rounds.join('·')+'회');meta.append(s)}
+ if(kids.length){const s=make('span');s.append(icon('tree'),'하위 개념 '+kids.length+'개');meta.append(s)}
+ head.append(meta);
+
  const scroll=el('detailScroll');scroll.replaceChildren();
+ const detailText=(n.detail||'').trim();
  const sections=[
-  makeSection('개념 이해',conceptOverview(n)),
-  makeSection('왜 필요한가?',n.purpose),
-  makeSection('핵심 정리',n.exam),
-  makeSection('한 줄 암기',n.memory),
-  makeSection('실제 활용 사례',n.example),
-  makeSection('기출 선택지 판단',n.optionNotes),
-  makeSection('기출 문제 근거',(questionsByNode.get(n.id)||[]).map(questionText).join('\n\n'))
- ];sections.filter(Boolean).forEach(section=>scroll.append(section));
- const related=links.filter(l=>l.a===n.id||l.b===n.id).map(l=>byId(l.a===n.id?l.b:l.a)).filter(Boolean);const sec=document.createElement('section');sec.className='detail-section';const heading=document.createElement('h3');heading.className='section-heading';heading.textContent='연결된 개념';sec.append(heading);const chips=document.createElement('div');chips.className='chip-list';related.forEach(item=>{const chip=document.createElement('button');chip.className='chip';chip.textContent=item.title+' ↗';chip.onclick=()=>navigate(item.id);chips.append(chip)});const linkButton=document.createElement('button');linkButton.className='soft-btn';linkButton.textContent='＋ 다른 개념 연결';linkButton.onclick=()=>openSearch('link');chips.append(linkButton);sec.append(chips);scroll.append(sec);
- const sub=children(n.id);if(sub.length){const section=document.createElement('section');section.className='detail-section';const sh=document.createElement('h3');sh.className='section-heading';sh.textContent='하위 개념 · '+sub.length+'개';section.append(sh);const subChips=document.createElement('div');subChips.className='chip-list';sub.forEach(item=>{const chip=document.createElement('button');chip.className='chip';chip.textContent=item.title+' ↗';chip.onclick=()=>navigate(item.id);subChips.append(chip)});section.append(subChips);scroll.append(section)}scroll.scrollTop=0;
+  makeSection('개념 설명','book',detailText&&detailText!==(n.short||'').trim()?detailText:''),
+  makeSection('왜 알아야 하나요','spark',n.purpose),
+  makeSection('시험 포인트','pin',n.exam,'callout'),
+  makeSection('한 줄 암기','bulb',n.memory,'memory'),
+  makeSection('이렇게 쓰여요','target',n.example),
+  makeSection('선택지 판단 연습','list',n.optionNotes),
+  renderQuestions(questionsByNode.get(n.id)||[])
+ ].filter(Boolean);
+ if(!sections.length&&!n.short){
+  const empty=make('p','detail-empty','아직 설명이 없어요. 오른쪽 위 연필 버튼을 눌러 이 개념을 정리해 보세요.');
+  scroll.append(empty);
+ }
+ sections.forEach(s=>scroll.append(s));
+
+ const linkButton=make('button','soft-btn');linkButton.type='button';linkButton.append(icon('link'),'다른 개념과 연결');linkButton.onclick=()=>openSearch('link');
+ const related=links.filter(l=>l.a===n.id||l.b===n.id).map(l=>byId(l.a===n.id?l.b:l.a)).filter(Boolean);
+ [conceptChips('하위 개념','tree',kids),conceptChips('함께 보면 좋은 개념','link',related,linkButton)].filter(Boolean).forEach(s=>scroll.append(s));
+ scroll.scrollTop=0;
 }
+/* 패널 보기 전환: 개념 정리 ↔ PDF */
+const VIEW_KEY='adsp-atlas-panel-view-v1';
+function setPanelView(view,save=true){
+ const detail=el('detail');detail.dataset.view=view;
+ const tabs={notes:el('tabNotes'),pdf:el('tabPdf')};
+ for(const [k,t] of Object.entries(tabs)){t.setAttribute('aria-selected',String(k===view));t.tabIndex=k===view?0:-1}
+ if(save){try{localStorage.setItem(VIEW_KEY,view)}catch(_){}}
+ window.dispatchEvent(new CustomEvent('atlas:view',{detail:view}));
+}
+function initPanelTabs(){
+ let saved='notes';try{saved=localStorage.getItem(VIEW_KEY)==='pdf'?'pdf':'notes'}catch(_){}
+ setPanelView(saved,false);
+ el('tabNotes').onclick=()=>setPanelView('notes');
+ el('tabPdf').onclick=()=>setPanelView('pdf');
+ el('tabNotes').parentElement.addEventListener('keydown',e=>{
+  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;
+  const next=el('detail').dataset.view==='notes'?'pdf':'notes';setPanelView(next);
+  el(next==='pdf'?'tabPdf':'tabNotes').focus();e.preventDefault();
+ });
+ el('panelCloseBtn').onclick=()=>{panelOpen=false;el('detail').classList.remove('mobile-open');el('mobilePanelBtn').focus()};
+ window.addEventListener('atlas:pdf-location',()=>{if(el('detail').dataset.view!=='pdf')setPanelView('pdf')});
+}
+
 function navigate(id){
  if(!byId(id))return;
  focus=id;
@@ -740,6 +883,6 @@ function openCloud(){
 }
 
 let toastTimer;function toast(msg){const t=el('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600)}
-function init(){load();initMapCamera();initPanelResizer();if(!localStorage.getItem(CLOUD_OWNER)&&localStorage.getItem(CLOUD_DIRTY)!=='1'&&cloudLocalLooksEdited()){localStorage.setItem(CLOUD_DIRTY,'1')}cloudDirty=localStorage.getItem(CLOUD_DIRTY)==='1';el('cloudBtn').onclick=openCloud;el('homeBtn').onclick=expandAllMindmap;el('searchBtn').onclick=()=>openSearch();el('dataBtn').onclick=openData;el('topAddBtn').onclick=()=>openEditor('add');el('childAddBtn').onclick=()=>openEditor('add');el('mobilePanelBtn').onclick=()=>{panelOpen=!panelOpen;el('detail').classList.toggle('mobile-open',panelOpen)};el('modal').addEventListener('click',e=>{if(e.target===el('modal'))closeModal()});document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!el('modal').classList.contains('hidden'))closeModal();else if(panelOpen){panelOpen=false;el('detail').classList.remove('mobile-open')}else if(byId(focus)?.parent)navigate(byId(focus).parent)}if(e.key==='/'&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)&&el('modal').classList.contains('hidden')){e.preventDefault();openSearch()}});let r;const observer=new ResizeObserver(()=>{clearTimeout(r);r=setTimeout(redraw,80)});observer.observe(el('mapArea'));renderMap();renderDetail();fitMapToContent();cloudInit();document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudRefresh()});window.addEventListener('online',()=>cloudRefresh());setInterval(()=>{if(!document.hidden)cloudRefresh()},30000)};init();
+function init(){load();initMapCamera();initPanelResizer();initPanelTabs();if(!localStorage.getItem(CLOUD_OWNER)&&localStorage.getItem(CLOUD_DIRTY)!=='1'&&cloudLocalLooksEdited()){localStorage.setItem(CLOUD_DIRTY,'1')}cloudDirty=localStorage.getItem(CLOUD_DIRTY)==='1';el('cloudBtn').onclick=openCloud;el('homeBtn').onclick=expandAllMindmap;el('searchBtn').onclick=()=>openSearch();el('dataBtn').onclick=openData;el('topAddBtn').onclick=()=>openEditor('add');el('childAddBtn').onclick=()=>openEditor('add');el('mobilePanelBtn').onclick=()=>{panelOpen=!panelOpen;el('detail').classList.toggle('mobile-open',panelOpen)};el('modal').addEventListener('click',e=>{if(e.target===el('modal'))closeModal()});document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!el('modal').classList.contains('hidden'))closeModal();else if(panelOpen){panelOpen=false;el('detail').classList.remove('mobile-open')}else if(byId(focus)?.parent)navigate(byId(focus).parent)}if(e.key==='/'&&!(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)&&el('modal').classList.contains('hidden')){e.preventDefault();openSearch()}});let r;const observer=new ResizeObserver(()=>{clearTimeout(r);r=setTimeout(redraw,80)});observer.observe(el('mapArea'));renderMap();renderDetail();fitMapToContent();cloudInit();document.addEventListener('visibilitychange',()=>{if(!document.hidden)cloudRefresh()});window.addEventListener('online',()=>cloudRefresh());setInterval(()=>{if(!document.hidden)cloudRefresh()},30000)};init();
 })();
 

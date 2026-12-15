@@ -1,33 +1,30 @@
-/* PDF-linked study reader; retains map and resize behavior */
-.detail.pdf-reader{background:#303034!important}
-.detail.pdf-reader .detail-header,.detail.pdf-reader .detail-scroll,.detail.pdf-reader .detail-footer{display:none!important}
-.pdf-shell{display:flex;flex-direction:column;min-height:0;height:100%;color:#f5f5f7}
-.pdf-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px;border-bottom:1px solid #5c5c64;background:#303034}
-.pdf-toolbar strong{flex:1;min-width:130px;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pdf-toolbar button,.pdf-toolbar a{color:#f4f4f7;background:#48484f;border:1px solid #6a6a72;border-radius:7px;padding:7px 10px;font-size:12px;text-decoration:none}
-.pdf-toolbar button:disabled{opacity:.4;cursor:default}
-.pdf-status{padding:8px 13px;color:#d6d6dd;font-size:12px;line-height:1.5;border-bottom:1px solid #515159}
-.pdf-pages{flex:1;min-height:0;overflow:auto;padding:16px 12px;scrollbar-color:#777 #303034}
-.pdf-page{position:relative;margin:0 auto 16px;width:fit-content;max-width:none;background:white;box-shadow:0 4px 15px #1118}
-.pdf-page canvas{display:block;max-width:none;height:auto}
-.pdf-empty{padding:24px;line-height:1.8;color:#d7d7de}
-.pdf-empty code{color:#fff}
-@media(max-width:830px){.pdf-toolbar{padding:9px}.pdf-pages{padding:8px}}
-
+/* PDF 개념서 탭 — 색과 간격은 atlas.css 토큰을 씁니다 */
+.pdf-shell{display:flex;flex-direction:column;flex:1;min-height:0;color:var(--color-text)}
+.pdf-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:var(--space-1);padding:var(--space-2) var(--space-4);border-bottom:1px solid var(--color-border);background:var(--color-bg)}
+.pdf-toolbar strong{flex:1 1 100%;min-width:0;padding:var(--space-1) var(--space-1) var(--space-2);font-size:var(--text-base);font-weight:650;color:var(--color-text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pdf-toolbar button,.pdf-toolbar a{display:inline-flex;align-items:center;justify-content:center;min-width:2.25rem;min-height:2.25rem;padding:0 var(--space-2);border:1px solid transparent;border-radius:var(--radius-md);background:transparent;color:var(--color-text);font-size:var(--text-md);font-weight:500;text-decoration:none}
+@media (hover:hover) and (pointer:fine){.pdf-toolbar button:hover,.pdf-toolbar a:hover{background:var(--color-surface-hover)}}
+.pdf-toolbar button:disabled{opacity:.4;cursor:not-allowed}
+.pdf-toolbar button[aria-pressed="true"]{background:var(--tag-yellow-bg);color:var(--tag-yellow-fg);border-color:var(--tag-yellow-dot);font-weight:600}
+#pdfSmaller,#pdfHighlight{margin-left:var(--space-3)}
+#pdfCount{min-width:4.5rem;text-align:center;font-size:var(--text-sm);color:var(--color-text-muted);font-variant-numeric:tabular-nums}
+.pdf-pen-control{display:inline-flex;align-items:center;gap:var(--space-1);font-size:var(--text-sm);color:var(--color-text-muted);white-space:nowrap}
+.pdf-pen-control select{min-height:2.25rem;padding:0 var(--space-2);border:1px solid var(--color-border-strong);border-radius:var(--radius-md);background:var(--color-bg);color:var(--color-text);font-size:var(--text-sm)}
+.pdf-status{padding:var(--space-2) var(--space-5);font-size:var(--text-sm);line-height:1.5;color:var(--color-text-muted);border-bottom:1px solid var(--color-border);background:var(--color-surface)}
+.pdf-pages{flex:1;min-height:0;overflow:auto;padding:var(--space-4);background:var(--color-canvas);scrollbar-width:thin;scrollbar-color:var(--color-border-strong) transparent}
+.pdf-page{position:relative;isolation:isolate;margin:0 auto var(--space-4);width:fit-content;max-width:none;background:#fff;border-radius:var(--radius-sm);box-shadow:var(--shadow-card-hover)}
+.pdf-page canvas{display:block;max-width:none;height:auto;border-radius:var(--radius-sm)}
+.pdf-empty{padding:var(--space-6);line-height:1.7;color:var(--color-text-muted)}
 .pdf-native-fallback{display:block;width:100%;min-height:70vh;border:0;background:#fff}
-
 .pdf-bottom-space{width:1px;flex:none;pointer-events:none}
 
-
-/* Freehand PDF highlighter: visible pencil strokes stored per page. */
-.pdf-page{isolation:isolate}
+/* 형광펜: 페이지마다 저장되는 자유 곡선 */
 .pdf-highlight-layer{position:absolute;inset:0;width:100%;height:100%;z-index:2;overflow:hidden;pointer-events:none}
 .pdf-mark-active .pdf-highlight-layer{pointer-events:auto;touch-action:none;cursor:crosshair}
 .pdf-erase-active .pdf-highlight-layer{pointer-events:auto;touch-action:none;cursor:cell}
 .pdf-highlight-stroke,.pdf-highlight-rect{mix-blend-mode:multiply;pointer-events:none}
 .pdf-erase-active .pdf-highlight-stroke,.pdf-erase-active .pdf-highlight-rect{pointer-events:visiblePainted;cursor:pointer}
-.pdf-erase-active .pdf-highlight-stroke{stroke-opacity:0.9}
+.pdf-erase-active .pdf-highlight-stroke{stroke-opacity:.9}
 .pdf-highlight-stroke.is-draft{stroke:rgba(255,196,0,.58)}
-.pdf-toolbar button[aria-pressed="true"]{background:#f5d94f;color:#27240d;border-color:#ebc641;font-weight:700}
-.pdf-pen-control{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#dddde6;white-space:nowrap}
-.pdf-pen-control select{background:#48484f;color:#f4f4f7;border:1px solid #6a6a72;border-radius:6px;padding:6px;font-size:12px}
+
+@media (max-width:830px){.pdf-toolbar{padding:var(--space-2) var(--space-3)}.pdf-pages{padding:var(--space-2)}}
