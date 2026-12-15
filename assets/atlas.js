@@ -659,7 +659,7 @@ function setStudyWidth(fraction,saveIt=false){
  const width=workspace.clientWidth;
  if(width<=830)return;
  const minWidth=350,maxWidth=Math.max(minWidth,width-340);
- const pixels=Math.max(minWidth,Math.min(maxWidth,fraction*width));
+ const pixels=Math.round(Math.max(minWidth,Math.min(maxWidth,fraction*width))); // 정수 픽셀: PDF 글자가 흐려지지 않게
  studyFraction=pixels/width;
  workspace.style.setProperty('--study-width',pixels+'px');
  grip.setAttribute('aria-valuenow',String(Math.round(studyFraction*100)));
