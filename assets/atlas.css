@@ -60,7 +60,6 @@
   --ease-drawer:cubic-bezier(.32,.72,0,1);
 
   --topbar-h:3.5rem;
-  --card-w:216px;--card-h:88px;        /* atlas.js의 CARD_HALF_W/H와 같은 값 */
 }
 @media (prefers-color-scheme:dark){
   :root{
@@ -198,38 +197,61 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .edge-layer{position:absolute;overflow:visible;pointer-events:none}
 #nodes{position:absolute;inset:0;overflow:visible;pointer-events:none}
 
-#edges .concept-branch{stroke:var(--color-edge);stroke-width:1.5;fill:none;stroke-linecap:round;pointer-events:none}
-#edges .concept-crosslink{stroke:var(--color-edge);stroke-width:1.25;fill:none;stroke-dasharray:4 6;pointer-events:none}
-#edges .active-concept-line{stroke:var(--color-accent);stroke-width:2;stroke-dasharray:none}
+/* 가지: 과목 색, 가운데에 가까울수록 굵게 */
+#edges .concept-branch{stroke:var(--tag-dot,var(--color-edge));stroke-opacity:.55;stroke-width:2;fill:none;stroke-linecap:round;pointer-events:none;transition:stroke-opacity .2s ease}
+#edges .concept-branch.lv-1{stroke-width:4}
+#edges .concept-branch.lv-2{stroke-width:2.75}
+#edges .concept-branch.is-dim{stroke-opacity:.22}
+#edges .concept-crosslink{stroke:var(--color-text-muted);stroke-opacity:.45;stroke-width:1.25;fill:none;stroke-dasharray:4 6;pointer-events:none}
+#edges .active-concept-line{stroke-opacity:1}
+#edges .concept-crosslink.active-concept-line{stroke:var(--color-accent);stroke-opacity:1}
 #edges .concept-link-hit{pointer-events:stroke;cursor:pointer}
 #connectionPreview{position:absolute;inset:0;z-index:8;pointer-events:none;overflow:visible}
 
+/* 카드: 단계마다 크기·모양이 다릅니다 (atlas.js CARD_SIZES와 같은 값) */
 .mind-node.node{
   position:absolute;pointer-events:auto;
-  width:var(--card-w);height:var(--card-h);
   transform:translate(-50%,-50%);
-  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:var(--space-1);
-  padding:0 16px;gap:4px;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;
+  padding:0 16px;
   border:1px solid var(--color-border);border-radius:var(--radius-lg);
   background:var(--color-raised);color:var(--color-text);
   box-shadow:var(--shadow-card);text-align:left;
   cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
-  transition:box-shadow .15s ease,border-color .15s ease,background-color .15s ease;
+  transition:box-shadow .15s ease,border-color .15s ease,opacity .2s ease;
 }
-@media (hover:hover) and (pointer:fine){.mind-node.node:hover{box-shadow:var(--shadow-card-hover);border-color:var(--color-border-strong);z-index:5}}
+.mind-node.lv-0{width:200px;height:72px}
+.mind-node.lv-1{width:236px;height:88px}
+.mind-node.lv-2{width:208px;height:76px}
+.mind-node.lv-3{width:184px;height:60px;padding:0 14px}
+@media (hover:hover) and (pointer:fine){.mind-node.node:hover{box-shadow:var(--shadow-card-hover);border-color:var(--color-border-strong);z-index:5;opacity:1}}
 .mind-node .node-name{
   width:100%;font-size:16px;font-weight:600;line-height:1.35;color:var(--color-text-strong);
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;pointer-events:none;
 }
-.mind-node .node-meta{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap;color:var(--color-text-muted);pointer-events:none}
-.mind-node .node-meta::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:var(--tag-dot);flex:none}
-.mind-node.node.is-root{background:var(--color-text-strong);border-color:var(--color-text-strong)}
-.mind-node.node.is-root .node-name{color:var(--color-bg);font-size:18px}
-.mind-node.node.is-root .node-meta{color:color-mix(in srgb,var(--color-bg) 72%,transparent)}
-.mind-node.node.is-root .node-meta::before{display:none}
-.mind-node.node.selected{border-color:var(--color-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 22%,transparent),var(--shadow-card-hover);z-index:7}
+.mind-node .node-meta{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-muted);white-space:nowrap;pointer-events:none}
+
+/* 0 가운데 */
+.mind-node.is-root{background:var(--color-text-strong);border-color:var(--color-text-strong);align-items:center;text-align:center}
+.mind-node.is-root .node-name{color:var(--color-bg);font-size:20px;font-weight:700;text-align:center}
+.mind-node.is-root .node-meta{color:color-mix(in srgb,var(--color-bg) 72%,transparent)}
+/* 1 과목: 과목 색 카드 */
+.mind-node.lv-1{background:var(--tag-bg);border-color:color-mix(in srgb,var(--tag-dot) 45%,transparent)}
+.mind-node.lv-1 .node-name{font-size:18px;font-weight:700;color:var(--tag-fg)}
+.mind-node.lv-1 .node-meta{color:var(--tag-fg);opacity:.8}
+/* 2 주제: 흰 카드 + 왼쪽 과목 색 띠 */
+.mind-node.lv-2{border-left:4px solid var(--tag-dot);padding-left:14px}
+/* 3+ 세부 개념: 작은 카드 */
+.mind-node.lv-3{border-left:3px solid color-mix(in srgb,var(--tag-dot) 60%,transparent);padding-left:12px}
+.mind-node.lv-3 .node-name{font-size:14.5px;font-weight:500;line-height:1.35}
+.mind-node.lv-3 .node-meta{font-size:12px}
+
+.mind-node.node.is-dim{opacity:.5}
+.mind-node.node.selected{opacity:1;border-color:var(--color-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 25%,transparent),var(--shadow-card-hover);z-index:7}
+.mind-node.lv-2.selected,.mind-node.lv-3.selected{border-left-color:var(--color-accent)}
 .mind-node.node.card-dragging{cursor:grabbing;z-index:12;box-shadow:var(--shadow-pop)}
 .mind-node.connect-drop-target{outline:2px dashed var(--color-accent);outline-offset:4px}
+.map-camera.is-gliding{transition:transform .35s var(--ease-out)}
 .map-area.connecting-concepts{cursor:crosshair}
 
 .map-connect-handle{

@@ -11,7 +11,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 32 32%27%3E%3Crect width=%2732%27 height=%2732%27 rx=%277%27 fill=%27%231a1a1a%27/%3E%3Cg fill=%27none%27 stroke=%27%23fff%27 stroke-width=%272.4%27 stroke-linecap=%27round%27%3E%3Ccircle cx=%2716%27 cy=%279%27 r=%273%27/%3E%3Ccircle cx=%279%27 cy=%2723%27 r=%273%27/%3E%3Ccircle cx=%2723%27 cy=%2723%27 r=%273%27/%3E%3Cpath d=%27M16 12v4m0 0-5 4.5m5-4.5 5 4.5%27/%3E%3C/g%3E%3C/svg%3E">
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<link rel="stylesheet" href="assets/atlas.css?v=20261215-design">
+<link rel="stylesheet" href="assets/atlas.css?v=20261215-map">
 <link rel="stylesheet" href="assets/pdf-reader.css?v=20261215-design">
 </head>
 <body>
@@ -21,7 +21,7 @@
     <nav class="crumb" id="crumb" aria-label="현재 위치"></nav>
     <div class="top-actions">
       <button class="cloud-state" id="cloudBtn" type="button" data-kind="offline" title="클라우드 동기화 상태"><span class="cloud-indicator"></span><span id="cloudStatus">클라우드 설정</span></button>
-      <button class="top-action" id="homeBtn" type="button" title="전체 지도 펼치기" aria-label="전체 지도"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15m6-12v15"/></svg><span>전체 지도</span></button>
+      <button class="top-action" id="homeBtn" type="button" title="과목과 주제를 한눈에 보기" aria-label="전체 지도"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3Z"/><path d="M9 3v15m6-12v15"/></svg><span>전체 지도</span></button>
       <button class="top-action" id="searchBtn" type="button" title="개념 검색 (/)" aria-label="개념 검색"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>검색</span><kbd>/</kbd></button>
       <button class="top-action" id="dataBtn" type="button" title="백업 및 불러오기" aria-label="내 데이터"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5"/><path d="M5 21h14"/></svg><span>내 데이터</span></button>
       <button class="top-action primary" id="topAddBtn" type="button" title="선택한 개념 아래에 추가" aria-label="개념 추가"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>개념 추가</span></button>
@@ -55,7 +55,7 @@
 <div id="modal" class="overlay hidden" role="dialog" aria-modal="true"></div>
 <div id="toast" class="toast" role="status"></div>
 <script src="assets/concepts.js?v=20261215"></script>
-<script src="assets/atlas.js?v=20261215-design"></script>
+<script src="assets/atlas.js?v=20261215-map"></script>
 <script src="assets/pdf-reader.js?v=20261215-design" defer></script>
 </body>
 </html>

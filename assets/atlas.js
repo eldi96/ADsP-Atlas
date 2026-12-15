@@ -60,9 +60,9 @@ function palette(node){return node?.color||'root'}
 
 // One map, infinitely pannable; descendants grow radially rather than replacing the view.
 const expandedConcepts=new Set([root]);
-let mapPositions=new Map();
+let mapPositions=new Map(),focusPath=new Set(); // focusPath: 가운데부터 고른 개념까지
 // Per-concept manual offsets remain local to this browser, separate from cloud content.
-const NODE_LAYOUT_KEY='adsp-atlas-manual-card-layout-v1';
+const NODE_LAYOUT_KEY='adsp-atlas-manual-card-layout-v2'; // v2: 배치 방식이 바뀌어 예전 위치 보정값은 쓰지 않음
 let manualCardOffsets={};
 try{
  const stored=JSON.parse(localStorage.getItem(NODE_LAYOUT_KEY)||'{}');
@@ -78,65 +78,76 @@ const mapCamera={scale:1,x:0,y:0};
 const MAP_ZOOM_MIN=.01,MAP_ZOOM_MAX=1.5;
 let mapPointer=null;
 const zoomClamp=(value)=>Math.min(MAP_ZOOM_MAX,Math.max(MAP_ZOOM_MIN,value));
-/* 방사형 배치에서 같은 둘레의 카드가 겹치면, 겹친 만큼 서로 밀어냅니다. (가운데 카드는 고정) */
+/* 카드 크기: 단계(가운데 0 → 과목 1 → 주제 2 → 세부 3+)마다 다릅니다. atlas.css의 .lv-* 와 같은 값 */
+const CARD_SIZES=[{w:200,h:72},{w:236,h:88},{w:208,h:76},{w:184,h:60}];
+const cardSize=level=>CARD_SIZES[Math.min(level??3,3)];
+/* 방사형 배치 뒤에도 겹친 카드가 있으면, 겹친 만큼 서로 밀어냅니다. (가운데 카드는 고정) */
 function separateCards(positions){
- const gapX=2*CARD_HALF_W+24,gapY=2*CARD_HALF_H+20,items=[...positions].map(([id,p])=>({id,p}));
+ const items=[...positions].map(([id,p])=>({id,p,s:cardSize(p.level)}));
  for(let round=0;round<40;round++){
   let moved=false;
   for(let i=0;i<items.length;i++)for(let j=i+1;j<items.length;j++){
-   const a=items[i].p,b=items[j].p,dx=b.x-a.x,dy=b.y-a.y;
-   const ox=gapX-Math.abs(dx),oy=gapY-Math.abs(dy);
+   const A=items[i],B=items[j],a=A.p,b=B.p,dx=b.x-a.x,dy=b.y-a.y;
+   const ox=(A.s.w+B.s.w)/2+24-Math.abs(dx),oy=(A.s.h+B.s.h)/2+20-Math.abs(dy);
    if(ox<=0||oy<=0)continue;
    moved=true;
-   const fixedA=items[i].id===root,fixedB=items[j].id===root;
-   const shareA=fixedA?0:fixedB?1:.5,shareB=1-shareA;
+   const shareA=A.id===root?0:B.id===root?1:.5,shareB=1-shareA;
    if(ox<oy){const s=(dx>=0?1:-1)*ox;a.x-=s*shareA;b.x+=s*shareB}
    else{const s=(dy>=0?1:-1)*oy;a.y-=s*shareA;b.y+=s*shareB}
   }
   if(!moved)break;
  }
 }
+/* 마인드맵 배치
+ * 1) 펼쳐진 카드 수만큼 각도를 나눠 갖고 (접힌 가지는 한 칸)
+ * 2) 각 둘레의 반지름은 그 둘레 카드들이 겹치지 않을 만큼만 키웁니다. */
 function mapGraphLayout(){
  const area=el('mapArea'),centerX=area.clientWidth/2,centerY=area.clientHeight/2;
- const positions=new Map(),kids=new Map(),weights=new Map(),active=new Set();
+ const positions=new Map(),kids=new Map();
  for(const n of nodes){if(!n.parent)continue;if(!kids.has(n.parent))kids.set(n.parent,[]);kids.get(n.parent).push(n)}
+ const weights=new Map(),active=new Set();
  function weight(id){
   if(weights.has(id))return weights.get(id);
-  if(active.has(id))return 1;
+  const sub=expandedConcepts.has(id)?(kids.get(id)||[]):[];
+  if(!sub.length||active.has(id))return 1;
   active.add(id);
-  const sub=kids.get(id)||[];
   const value=Math.max(1,sub.reduce((a,b)=>a+weight(b.id),0));
   active.delete(id);weights.set(id,value);return value;
  }
- weight(root);
- const ringScale=area.clientWidth<620?.72:1; // 좁은 화면은 고리를 좁혀 첫 화면이 덜 작아 보이게
- function radius(level){return ringScale*(level===0?0:level===1?340:level===2?1010:level===3?2200:2200+(level-3)*(1250+level*400))}
- const visited=new Set();
- function place(n,level,a0,a1){
+ if(!byId(root))return positions;
+ const slots=new Map(),visited=new Set([root]);
+ function assign(n,level,a0,a1){
   if(visited.has(n.id))return;
   visited.add(n.id);
-  const theta=(a0+a1)/2;
-  positions.set(n.id,{x:centerX+Math.cos(theta)*radius(level),y:centerY+Math.sin(theta)*radius(level),level});
+  slots.set(n.id,{level,theta:(a0+a1)/2,span:a1-a0});
   if(!expandedConcepts.has(n.id))return;
   const sub=(kids.get(n.id)||[]).filter(k=>!visited.has(k.id));
-  if(!sub.length)return;
   const sum=sub.reduce((a,b)=>a+weight(b.id),0);
   let at=a0;
-  for(const child of sub){
-   const portion=(a1-a0)*weight(child.id)/sum;
-   place(child,level+1,at,at+portion);
-   at+=portion;
-  }
+  for(const child of sub){const portion=(a1-a0)*weight(child.id)/sum;assign(child,level+1,at,at+portion);at+=portion}
  }
- const main=byId(root);
- if(!main)return positions;
- positions.set(root,{x:centerX,y:centerY,level:0});visited.add(root);
  if(expandedConcepts.has(root)){
+  // 펼친 카드가 많은 과목이 더 넓은 각도를 씁니다. (+2: 접힌 과목도 최소한의 자리를 가짐)
   const subjects=kids.get(root)||[];
-  const each=2*Math.PI/Math.max(subjects.length,1);
-  const first=-Math.PI/2-each/2;
-  subjects.forEach((node,i)=>place(node,1,first+i*each,first+(i+1)*each));
+  const share=subjects.map(n=>weight(n.id)+2),total=share.reduce((a,b)=>a+b,0)||1;
+  let at=-Math.PI/2-Math.PI*share[0]/total;
+  subjects.forEach((node,i)=>{const span=2*Math.PI*share[i]/total;assign(node,1,at,at+span);at+=span});
  }
+ const radii=[0];
+ const maxLevel=Math.max(0,...[...slots.values()].map(s=>s.level));
+ for(let level=1;level<=maxLevel;level++){
+  const prev=cardSize(level-1),cur=cardSize(level);
+  let r=radii[level-1]+(prev.w+cur.w)/2+72;
+  for(const s of slots.values()){
+   if(s.level!==level)continue;
+   // 둘레 방향으로 차지하는 길이: 위·아래쪽은 카드 너비, 양옆은 카드 높이
+   const along=Math.abs(Math.sin(s.theta))*cur.w+Math.abs(Math.cos(s.theta))*cur.h+28;
+   r=Math.max(r,along/Math.max(s.span,.001));
+  }
+  radii[level]=Math.min(r,radii[level-1]+2600);
+ }
+ positions.set(root,{x:centerX,y:centerY,level:0});
+ for(const [id,s] of slots)positions.set(id,{x:centerX+Math.cos(s.theta)*radii[s.level],y:centerY+Math.sin(s.theta)*radii[s.level],level:s.level});
  separateCards(positions);
  for(const [id,p] of positions){
   const shift=manualCardOffsets[id];
@@ -148,14 +159,15 @@ function makeSVG(tag,attrs,container){const e=document.createElementNS('http://w
 function mapCard(n,p){
  const sub=children(n.id),expanded=expandedConcepts.has(n.id),selected=n.id===focus;
  const btn=document.createElement('button');
- btn.type='button';btn.className='node mind-node'+(selected?' selected':'')+(expanded?' expanded':'')+(n.id===root?' is-root':'');
+ const level=Math.min(p.level??3,3),onPath=focusPath.has(n.id)||n.parent===focus||n.id===focus;
+ btn.type='button';btn.className='node mind-node lv-'+level+(selected?' selected':'')+(expanded?' expanded':'')+(n.id===root?' is-root':'')+(!onPath&&focus!==root&&level>=2?' is-dim':'');
  btn.style.left=p.x+'px';btn.style.top=p.y+'px';btn.dataset.color=n.color||'root';btn.dataset.conceptId=n.id;
  btn.setAttribute('aria-label',n.title+(sub.length?', 하위 '+sub.length+'개 '+(expanded?'접기':'펼치기'):' 설명 보기'));
  if(sub.length)btn.setAttribute('aria-expanded',String(expanded));
  const title=document.createElement('span');title.className='node-name';title.textContent=n.title;
  const meta=document.createElement('span');meta.className='node-meta';
- meta.textContent=sub.length?(expanded?'하위 '+sub.length+'개 · 접기':'하위 '+sub.length+'개'):'설명 보기';
- btn.append(title,meta);
+ meta.textContent=sub.length?(expanded?'하위 '+sub.length+'개 · 접기':'하위 '+sub.length+'개'):'';
+ btn.append(title);if(meta.textContent)btn.append(meta);
  btn.addEventListener('pointerdown',event=>{
   if(event.button!==0||event.pointerType==='touch'&&event.isPrimary===false)return;
   event.stopPropagation();
@@ -218,7 +230,7 @@ function mapCard(n,p){
  connect.title='다른 개념 카드로 드래그하여 연결';
  connect.setAttribute('aria-label',n.title+'에서 다른 개념으로 연결');
  connect.dataset.sourceId=n.id;
- connect.style.left=(p.x+CARD_HALF_W)+'px';
+ connect.style.left=(p.x+cardSize(p.level).w/2)+'px';
  connect.style.top=p.y+'px';
  connect.addEventListener('pointerdown',e=>startConnectionDrag(e,n.id,connect));
  connect.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
@@ -229,7 +241,7 @@ let activeConnection=null;
 function positionConnectHandles(){
  for(const handle of el('nodes').querySelectorAll('.map-connect-handle')){
   const p=mapPositions.get(handle.dataset.sourceId);
-  if(p){handle.style.left=(p.x+CARD_HALF_W)+'px';handle.style.top=p.y+'px'}
+  if(p){handle.style.left=(p.x+cardSize(p.level).w/2)+'px';handle.style.top=p.y+'px'}
  }
 }
 function drawConnectionPreview(fromId,clientX,clientY){
@@ -322,12 +334,11 @@ function startConnectionDrag(e,source,handle){
  handle.addEventListener('pointercancel',cancel);
  handle.addEventListener('lostpointercapture',cancel);
 }
-const CARD_HALF_W=108,CARD_HALF_H=44; // atlas.css의 --card-w/--card-h 절반
 function mapConnection(from,to,container,variant,color){
  // Connect at the outside of each actual rectangle, not at the center.
  // Neutral, low-contrast connectors reduce visual noise between text cards.
  function edgePoint(a,b){
-  const halfW=CARD_HALF_W,halfH=CARD_HALF_H;
+  const size=cardSize(a.level),halfW=size.w/2,halfH=size.h/2;
   const dx=b.x-a.x,dy=b.y-a.y;
   const factor=1/Math.max(Math.abs(dx)/(halfW+4),Math.abs(dy)/(halfH+4),.000001);
   return {x:a.x+dx*factor,y:a.y+dy*factor};
@@ -336,11 +347,13 @@ function mapConnection(from,to,container,variant,color){
  const dx=toEdge.x-fromEdge.x,dy=toEdge.y-fromEdge.y;
  const distance=Math.hypot(dx,dy);
  if(distance<4)return;
- const bend=Math.min(Math.abs(dx)*.32,95);
- const d=Math.abs(dx)>32
-  ? 'M '+fromEdge.x+' '+fromEdge.y+' C '+(fromEdge.x+Math.sign(dx)*bend)+' '+fromEdge.y+' '+(toEdge.x-Math.sign(dx)*bend)+' '+toEdge.y+' '+toEdge.x+' '+toEdge.y
-  : 'M '+fromEdge.x+' '+fromEdge.y+' Q '+((fromEdge.x+toEdge.x)/2)+' '+((fromEdge.y+toEdge.y)/2)+' '+toEdge.x+' '+toEdge.y;
- const visual=makeSVG('path',{d,class:(variant?'concept-crosslink':'concept-branch')+((from.id===focus||to.id===focus)?' active-concept-line':''),fill:'none'},container);
+ // 주로 가로로 뻗는 선은 가로로, 세로로 뻗는 선은 세로로 부드럽게 휩니다.
+ const horizontal=Math.abs(dx)>=Math.abs(dy)*.8;
+ const bx=horizontal?dx*.5:0,by=horizontal?0:dy*.5;
+ const d='M '+fromEdge.x+' '+fromEdge.y+' C '+(fromEdge.x+bx)+' '+(fromEdge.y+by)+' '+(toEdge.x-bx)+' '+(toEdge.y-by)+' '+toEdge.x+' '+toEdge.y;
+ const active=variant?(from.id===focus||to.id===focus):(to.id===focus||from.id===focus||(focusPath.has(from.id)&&focusPath.has(to.id)));
+ const visual=makeSVG('path',{d,class:(variant?'concept-crosslink':'concept-branch lv-'+Math.min(to.level??3,3))+(active?' active-concept-line':'')+(!variant&&!active&&focus!==root&&!focusPath.has(from.id)?' is-dim':''),fill:'none'},container);
+ if(!variant&&color?.key)visual.setAttribute('data-color',color.key);
  if(variant&&color&&color.a&&color.b){
   const titleA=byId(color.a)?.title||'',titleB=byId(color.b)?.title||'';
   const hit=makeSVG('path',{d,class:'concept-link-hit',stroke:'transparent','stroke-width':'21',fill:'none','pointer-events':'stroke','aria-label':titleA+'와 '+titleB+' 연결 삭제'},container);
@@ -368,7 +381,7 @@ function repaintMapConnections(){
  edges.setAttribute('viewBox',[minX,minY,maxX-minX,maxY-minY].join(' '));
  for(const n of nodes){
   const pos=mapPositions.get(n.id),parent=mapPositions.get(n.parent);
-  if(pos&&parent)mapConnection({...parent,id:n.parent},{...pos,id:n.id},edges,false,colorOf(n));
+  if(pos&&parent)mapConnection({...parent,id:n.parent},{...pos,id:n.id},edges,false,{key:n.color||'root'});
  }
  for(const link of links){
   const a=mapPositions.get(link.a),b=mapPositions.get(link.b);
@@ -377,6 +390,7 @@ function repaintMapConnections(){
 }
 function renderMap(){
  const area=el('mapArea');if(!area.clientWidth||!area.clientHeight)return;
+ focusPath=new Set(ancestors(focus).map(x=>x.id));
  mapPositions=mapGraphLayout();
  const layer=el('nodes'),orbits=el('orbits'),edges=el('edges');
  layer.replaceChildren();orbits.replaceChildren();edges.replaceChildren();
@@ -425,19 +439,30 @@ function selectConcept(id){
   else expandedConcepts.add(id);
  }
  renderMap();renderDetail();
- // Keep the selected node visible at the user's current zoom instead of
- // shrinking the whole board every single time a new branch is opened.
- const p=mapPositions.get(id),a=el('mapArea');
- if(p){
-  const cx=a.clientWidth/2+mapCamera.x+(p.x-a.clientWidth/2)*mapCamera.scale;
-  const cy=a.clientHeight/2+mapCamera.y+(p.y-a.clientHeight/2)*mapCamera.scale;
-  if(cx<85||cx>a.clientWidth-85||cy<85||cy>a.clientHeight-85){
-   mapCamera.x=-(p.x-a.clientWidth/2)*mapCamera.scale;
-   mapCamera.y=-(p.y-a.clientHeight/2)*mapCamera.scale;applyMapCamera();
-  }
- }
+ revealBranch(id);
 }
-function expandAllMindmap(){for(const n of nodes)if(children(n.id).length)expandedConcepts.add(n.id);focus=root;renderMap();renderDetail();fitMapToContent()}
+/* 고른 카드와 그 하위 카드가 모두 화면에 들어오게 카메라를 옮깁니다. 이미 다 보이면 그대로 둡니다. */
+function revealBranch(id){
+ const a=el('mapArea'),w=a.clientWidth,h=a.clientHeight;
+ const ids=[id,...(expandedConcepts.has(id)?children(id).map(c=>c.id):[])];
+ const boxes=ids.map(x=>{const p=mapPositions.get(x);if(!p)return null;const s=cardSize(p.level);return {l:p.x-s.w/2,r:p.x+s.w/2,t:p.y-s.h/2,b:p.y+s.h/2}}).filter(Boolean);
+ if(!boxes.length)return;
+ const L=Math.min(...boxes.map(b=>b.l)),R=Math.max(...boxes.map(b=>b.r)),T=Math.min(...boxes.map(b=>b.t)),B=Math.max(...boxes.map(b=>b.b));
+ const pad=48,toScreen=(x,y)=>({x:w/2+mapCamera.x+(x-w/2)*mapCamera.scale,y:h/2+mapCamera.y+(y-h/2)*mapCamera.scale});
+ const tl=toScreen(L,T),br=toScreen(R,B);
+ if(tl.x>=pad&&tl.y>=pad&&br.x<=w-pad&&br.y<=h-pad)return;
+ const fit=Math.min((w-pad*2)/Math.max(1,R-L),(h-pad*2)/Math.max(1,B-T));
+ const scale=zoomClamp(Math.max(.65,Math.min(mapCamera.scale<.65?1:mapCamera.scale,fit))); // 글자가 읽히는 크기 아래로는 줄이지 않음
+ const cx=(L+R)/2,cy=(T+B)/2;
+ glideCamera(scale,-(cx-w/2)*scale,-(cy-h/2)*scale);
+}
+function glideCamera(scale,x,y){
+ const cam=el('mapCamera');cam.classList.add('is-gliding');
+ mapCamera.scale=scale;mapCamera.x=x;mapCamera.y=y;applyMapCamera();
+ clearTimeout(glideCamera.timer);glideCamera.timer=setTimeout(()=>cam.classList.remove('is-gliding'),380);
+}
+// 전체 지도: 과목과 주제(2단계)까지만 펼쳐서 한 화면에 읽히게 합니다. 223개를 모두 펼치면 글자가 보이지 않습니다.
+function expandAllMindmap(){expandedConcepts.clear();expandedConcepts.add(root);for(const n of children(root))expandedConcepts.add(n.id);focus=root;renderMap();renderDetail();fitMapToContent()}
 /* ───────── 오른쪽 패널: 개념 정리 ───────── */
 const SVG_NS='http://www.w3.org/2000/svg';
 const ICONS={
@@ -588,8 +613,7 @@ function navigate(id){
  focus=id;
  for(const a of ancestors(id))expandedConcepts.add(a.id);
  renderMap();renderDetail();
- const p=mapPositions.get(id),area=el('mapArea');
- if(p){mapCamera.x=-(p.x-area.clientWidth/2)*mapCamera.scale;mapCamera.y=-(p.y-area.clientHeight/2)*mapCamera.scale;applyMapCamera()}
+ revealBranch(id);
 }
 function redraw(){renderMap();applyMapCamera()}
 function initMapCamera(){
