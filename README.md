@@ -24,10 +24,17 @@
 ADsP-Atlas/
 ├── index.html        # 화면 구조
 ├── assets/
-│   ├── atlas.css     # 디자인과 반응형 스타일
-│   └── atlas.js      # 마인드맵 동작 · 편집 · 클라우드 동기화
+│   ├── concepts.js     # 학습 데이터: 개념 카드 · 연결 · 기출 문제(39~48회)
+│   ├── atlas.js        # 마인드맵 동작 · 편집 · 클라우드 동기화
+│   ├── atlas.css       # 디자인과 반응형 스타일
+│   ├── pdf-reader.js   # PDF 개념서 뷰어 · 펜 메모
+│   ├── pdf-reader.css
+│   ├── pdf-index.json  # PDF 개념별 위치표
+│   └── ADsP.pdf
 └── README.md
 ```
+
+개념 내용을 고치거나 추가할 때는 `assets/concepts.js`만 수정하면 됩니다. 개념의 `id`는 저장된 학습 기록과 연결되므로 바꾸지 마세요.
 
 HTML, CSS, JavaScript를 분리하여 각 파일을 독립적으로 수정할 수 있습니다. 별도 빌드 도구 없이 GitHub Pages에서 배포됩니다.
 
