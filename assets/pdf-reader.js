@@ -9,9 +9,18 @@ const $=id=>document.getElementById(id);
 const detail=$('detail');
 if(!detail)return;
 const shell=document.createElement('div');shell.className='pdf-shell';
-shell.innerHTML='<div class="pdf-toolbar"><strong id="pdfConcept">PDF 개념서</strong><button id="pdfPrev" title="이전 페이지">←</button><span id="pdfCount">—</span><button id="pdfNext" title="다음 페이지">→</button><button id="pdfSmaller" title="축소">−</button><button id="pdfLarger" title="확대">＋</button><button id="pdfHighlight" type="button" aria-pressed="false" title="연필처럼 자유롭게 그리는 형광펜">형광펜</button><label class="pdf-pen-control" for="pdfPenSize">굵기 <select id="pdfPenSize" aria-label="형광펜 굵기"><option value="10">얇게</option><option value="18" selected>보통</option><option value="30">굵게</option></select></label><button id="pdfEraser" type="button" aria-pressed="false" title="표시를 클릭해 삭제">지우개</button><button id="pdfClear" type="button" title="현재 페이지의 형광펜 모두 삭제">이 페이지 지우기</button><a id="pdfOpen" href="'+PDF_URL+'" target="_blank" rel="noopener">원본 PDF ↗</a></div><div class="pdf-status" id="pdfStatus" role="status">PDF 준비 중…</div><div class="pdf-pages" id="pdfPages"></div>';
+shell.innerHTML='<div class="pdf-toolbar"><strong id="pdfConcept" class="visually-hidden">PDF 개념서</strong><div class="pdf-group"><button id="pdfPrev" type="button" title="이전 쪽" aria-label="이전 쪽"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg></button><span id="pdfCount">—</span><button id="pdfNext" type="button" title="다음 쪽" aria-label="다음 쪽"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></div><div class="pdf-group"><button id="pdfSmaller" type="button" title="축소" aria-label="축소"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="pdfLarger" type="button" title="확대" aria-label="확대"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="pdfFit" type="button" aria-pressed="false" title="한 쪽 전체가 보이게 맞추기" aria-label="쪽 전체 보기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg></button></div><div class="pdf-group pdf-tools"><button id="pdfHighlight" type="button" aria-pressed="false" title="연필처럼 자유롭게 그리는 형광펜">형광펜</button><label class="pdf-pen-control" for="pdfPenSize"><span class="visually-hidden">형광펜 굵기</span><select id="pdfPenSize"><option value="10">얇게</option><option value="18" selected>보통</option><option value="30">굵게</option></select></label><button id="pdfEraser" type="button" aria-pressed="false" title="표시를 눌러 지우기">지우개</button><button id="pdfClear" type="button" title="이 쪽의 형광펜 모두 지우기" aria-label="이 쪽의 형광펜 모두 지우기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-9 0 1 14h8l1-14"/></svg></button><a id="pdfOpen" href="'+PDF_URL+'" target="_blank" rel="noopener" title="원본 PDF 새 창으로 열기" aria-label="원본 PDF 새 창으로 열기"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg></a></div></div><div class="pdf-status" id="pdfStatus" role="status">PDF 준비 중…</div><div class="pdf-pages" id="pdfPages"></div>';
 detail.append(shell);
 const pages=$('pdfPages'),status=$('pdfStatus'),count=$('pdfCount');
+// 쪽 크기: 기본은 한 쪽이 위아래까지 다 보이게 맞추고, '쪽 전체 보기'를 끄면 패널 너비에 맞춥니다.
+let fitWholePage=true;try{fitWholePage=localStorage.getItem('adsp-atlas-pdf-fit-page')!=='0'}catch(_){}
+function pageFit(page,baseWidth){
+ const cs=getComputedStyle(pages),padX=parseFloat(cs.paddingLeft)+parseFloat(cs.paddingRight),padY=parseFloat(cs.paddingTop)+parseFloat(cs.paddingBottom);
+ const byWidth=(pages.clientWidth-padX-2)/baseWidth;
+ if(!fitWholePage)return Math.max(.2,byWidth);
+ const baseHeight=page.view[3]-page.view[1];
+ return Math.max(.2,Math.min(byWidth,(pages.clientHeight-padY-2)/baseHeight));
+}
 let pdf=null,pdfjs=null,scale=1,selected=1,token=0,concept='',cache=new Map(),loaded=false,conceptIndex=[],activeMark=null,pendingPdfLocation=null;
 const HIGHLIGHT_KEY='adsp-atlas-pdf-highlights-v1';
 let highlightMode='view',highlights={};
@@ -153,12 +162,12 @@ function matchingPosition(entry,needle){
  return Math.max(0,height-(item.transform?.[5]||height));
 }
 async function renderPage(num,mark){if(!pdf)return;num=Math.max(1,Math.min(pdf.numPages,num));selected=num;activeMark=mark||null;count.textContent=num+' / '+pdf.numPages;pages.replaceChildren();const current=++token;const {page,items}=await pageText(num);if(current!==token)return;
-const baseWidth=page.view[2]-page.view[0];const fit=Math.max(.2,(pages.clientWidth-24)/baseWidth);const viewport=page.getViewport({scale:fit*scale});const wrapper=document.createElement('div');wrapper.className='pdf-page';const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');const dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.ceil(viewport.width*dpr);canvas.height=Math.ceil(viewport.height*dpr);canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';wrapper.append(canvas);pages.append(wrapper);installHighlightLayer(wrapper,viewport,num);
+const baseWidth=page.view[2]-page.view[0];const fit=pageFit(page,baseWidth);const viewport=page.getViewport({scale:fit*scale});const wrapper=document.createElement('div');wrapper.className='pdf-page';const canvas=document.createElement('canvas');const ctx=canvas.getContext('2d');const dpr=Math.min(window.devicePixelRatio||1,2);canvas.width=Math.ceil(viewport.width*dpr);canvas.height=Math.ceil(viewport.height*dpr);canvas.style.width=viewport.width+'px';canvas.style.height=viewport.height+'px';wrapper.append(canvas);pages.append(wrapper);installHighlightLayer(wrapper,viewport,num);
 await page.render({canvasContext:ctx,viewport,transform:[dpr,0,0,dpr,0,0]}).promise;if(current!==token)return;
 // A section near the bottom of the page must be able to reach the top of the viewport.
 // Without extra scroll room, scrollTop is clamped and earlier sections remain visible.
-const bottomSpace=document.createElement('div');bottomSpace.className='pdf-bottom-space';bottomSpace.style.height=Math.max(0,pages.clientHeight-80)+'px';pages.append(bottomSpace);
-if(mark){
+if(!fitWholePage){const bottomSpace=document.createElement('div');bottomSpace.className='pdf-bottom-space';bottomSpace.style.height=Math.max(0,pages.clientHeight-80)+'px';pages.append(bottomSpace)}
+if(mark&&!fitWholePage){
  // Position the selected section just below the top of the reading area.
  // Do not draw an overlay: the previous highlight obscured heading text.
  const y=Math.max(0,Math.min(viewport.height-5,mark.y*viewport.scale));
@@ -222,6 +231,8 @@ $('pdfClear').onclick=()=>{
  if(!confirm(selected+'페이지의 형광펜 '+n+'개를 삭제할까요?'))return;
  delete highlights[selected];saveHighlights();renderPage(selected,activeMark);
 };
+$('pdfFit').setAttribute('aria-pressed',String(fitWholePage));
+$('pdfFit').onclick=()=>{fitWholePage=!fitWholePage;scale=1;$('pdfFit').setAttribute('aria-pressed',String(fitWholePage));try{localStorage.setItem('adsp-atlas-pdf-fit-page',fitWholePage?'1':'0')}catch(_){}if(loaded)renderPage(selected,activeMark)};
 $('pdfPrev').onclick=()=>renderPage(selected-1);
 $('pdfNext').onclick=()=>renderPage(selected+1);
 $('pdfSmaller').onclick=()=>{scale=Math.max(.55,scale-.15);renderPage(selected,activeMark)};
