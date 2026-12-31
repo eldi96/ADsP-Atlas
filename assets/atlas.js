@@ -2,7 +2,7 @@
 /* 개념 데이터는 assets/concepts.js(window.ATLAS_DATA)에 있습니다. 이 파일은 화면 동작만 담당합니다. */
 const DATA=window.ATLAS_DATA;
 // 편집 창의 색 견본 (화면 색은 atlas.css의 [data-color] 토큰이 정합니다)
-const COLORS={root:'#787671',a:'#2e9e57',b:'#d9730d',c:'#3a7fd5',rose:'#d4497f',yellow:'#c29b0c'};
+const COLORS={root:'#787671',a:'#2f9474',b:'#b16d41',c:'#6a7cbf',rose:'#d4497f',yellow:'#c29b0c'};
 const root=DATA.root;
 const defaultNodes=DATA.nodes.map(n=>({...n,builtIn:true}));
 const defaultLinks=DATA.links.map(([a,b])=>({a,b}));
@@ -78,8 +78,11 @@ const mapCamera={scale:1,x:0,y:0};
 const MAP_ZOOM_MIN=.01,MAP_ZOOM_MAX=1.5;
 let mapPointer=null;
 const zoomClamp=(value)=>Math.min(MAP_ZOOM_MAX,Math.max(MAP_ZOOM_MIN,value));
-/* 카드 크기: 단계(가운데 0 → 과목 1 → 주제 2 → 세부 3+)마다 다릅니다. atlas.css의 .lv-* 와 같은 값 */
-const CARD_SIZES=[{w:200,h:72},{w:236,h:88},{w:208,h:76},{w:184,h:60}];
+/* 배치용 자리 크기: 단계(가운데 0 → 과목 1 → 주제 2 → 세부 3+)마다 별과 라벨이 차지하는 대략의 넓이.
+ * 화면 모양은 atlas.css가 정하고, 이 값은 겹치지 않게 간격을 잡는 데만 씁니다. */
+const CARD_SIZES=[{w:110,h:80},{w:160,h:64},{w:112,h:32},{w:104,h:28}];
+/* 화면이 가로로 넓으므로 둘레를 가로로 긴 타원으로 잡습니다 */
+const RING_X=1.3,RING_Y=.82;
 const cardSize=level=>CARD_SIZES[Math.min(level??3,3)];
 /* 방사형 배치 뒤에도 겹친 카드가 있으면, 겹친 만큼 서로 밀어냅니다. (가운데 카드는 고정) */
 function separateCards(positions){
@@ -129,7 +132,7 @@ function mapGraphLayout(){
  if(expandedConcepts.has(root)){
   // 펼친 카드가 많은 과목이 더 넓은 각도를 씁니다. (+2: 접힌 과목도 최소한의 자리를 가짐)
   const subjects=kids.get(root)||[];
-  const share=subjects.map(n=>weight(n.id)+2),total=share.reduce((a,b)=>a+b,0)||1;
+  const share=subjects.map(n=>weight(n.id)+1),total=share.reduce((a,b)=>a+b,0)||1;
   let at=-Math.PI/2-Math.PI*share[0]/total;
   subjects.forEach((node,i)=>{const span=2*Math.PI*share[i]/total;assign(node,1,at,at+span);at+=span});
  }
@@ -140,14 +143,15 @@ function mapGraphLayout(){
   let r=radii[level-1]+(prev.w+cur.w)/2+72;
   for(const s of slots.values()){
    if(s.level!==level)continue;
-   // 둘레 방향으로 차지하는 길이: 위·아래쪽은 카드 너비, 양옆은 카드 높이
-   const along=Math.abs(Math.sin(s.theta))*cur.w+Math.abs(Math.cos(s.theta))*cur.h+28;
-   r=Math.max(r,along/Math.max(s.span,.001));
+   // 둘레 방향으로 차지하는 길이: 위·아래쪽은 라벨 너비, 양옆은 라벨 높이. 타원이라 방향마다 둘레가 늘어나는 비율이 다름
+   const along=Math.abs(Math.sin(s.theta))*cur.w+Math.abs(Math.cos(s.theta))*cur.h+12;
+   const stretch=Math.hypot(RING_X*Math.sin(s.theta),RING_Y*Math.cos(s.theta));
+   r=Math.max(r,along/Math.max(s.span*stretch,.001));
   }
   radii[level]=Math.min(r,radii[level-1]+2600);
  }
  positions.set(root,{x:centerX,y:centerY,level:0});
- for(const [id,s] of slots)positions.set(id,{x:centerX+Math.cos(s.theta)*radii[s.level],y:centerY+Math.sin(s.theta)*radii[s.level],level:s.level});
+ for(const [id,s] of slots)positions.set(id,{x:centerX+Math.cos(s.theta)*radii[s.level]*RING_X,y:centerY+Math.sin(s.theta)*radii[s.level]*RING_Y,level:s.level});
  separateCards(positions);
  for(const [id,p] of positions){
   const shift=manualCardOffsets[id];
@@ -155,19 +159,48 @@ function mapGraphLayout(){
  }
  return positions;
 }
+/* ── 별자리 지도: 점 크기 = 그 개념과 하위 개념에 걸린 기출 문항 수 ── */
+let questionTotals=new Map();
+function computeQuestionTotals(){
+ const totals=new Map(),parentOf=new Map(nodes.map(n=>[n.id,n.parent]));
+ for(const [id,list] of questionsByNode){let cur=id,guard=0;while(cur&&guard++<50){totals.set(cur,(totals.get(cur)||0)+list.length);cur=parentOf.get(cur)}}
+ return totals;
+}
+function starRadius(id,level){
+ if(id===root)return 7;
+ if(level===1)return 9;
+ return Math.min(14,Math.max(2.5,Math.sqrt(questionTotals.get(id)||0)*1.7));
+}
+/* 라벨은 가운데에서 바깥쪽을 향해 붙입니다: 오른쪽(r)·왼쪽(l)·위(t)·아래(b) */
+function labelSide(p){
+ const o=mapPositions.get(root);if(!o||p.level===0)return 'b';
+ const dx=p.x-o.x,dy=p.y-o.y,d=Math.hypot(dx,dy)||1,c=dx/d;
+ return c>.28?'r':c<-.28?'l':dy<0?'t':'b';
+}
+/* 연결 손잡이는 라벨 반대편에 둡니다 */
+function handlePoint(id){
+ const p=mapPositions.get(id);if(!p)return null;
+ const gap=id===root?40:starRadius(id,p.level)+20,side=labelSide(p); // 가운데 별은 바깥 고리 밖으로
+ return side==='r'?{x:p.x-gap,y:p.y}:side==='l'?{x:p.x+gap,y:p.y}:side==='t'?{x:p.x,y:p.y+gap}:{x:p.x,y:p.y-gap};
+}
 function makeSVG(tag,attrs,container){const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);container.append(e);return e}
 function mapCard(n,p){
  const sub=children(n.id),expanded=expandedConcepts.has(n.id),selected=n.id===focus;
  const btn=document.createElement('button');
  const level=Math.min(p.level??3,3),onPath=focusPath.has(n.id)||n.parent===focus||n.id===focus;
- btn.type='button';btn.className='node mind-node lv-'+level+(selected?' selected':'')+(expanded?' expanded':'')+(n.id===root?' is-root':'')+(!onPath&&focus!==root&&level>=2?' is-dim':'');
- btn.style.left=p.x+'px';btn.style.top=p.y+'px';btn.dataset.color=n.color||'root';btn.dataset.conceptId=n.id;
- btn.setAttribute('aria-label',n.title+(sub.length?', 하위 '+sub.length+'개 '+(expanded?'접기':'펼치기'):' 설명 보기'));
+ const side=labelSide(p),r=starRadius(n.id,level),total=questionTotals.get(n.id)||0;
+ btn.type='button';btn.className='node mind-node lv-'+level+' side-'+side+(selected?' selected':'')+(expanded?' expanded':'')+(sub.length&&!expanded?' has-hidden':'')+(n.id===root?' is-root':'')+(!onPath&&focus!==root&&level>=2?' is-dim':'');
+ btn.style.left=p.x+'px';btn.style.top=p.y+'px';btn.style.setProperty('--r',r+'px');btn.dataset.color=n.color||'root';btn.dataset.conceptId=n.id;
+ btn.setAttribute('aria-label',n.title+(total?', 기출 '+total+'문항':'')+(sub.length?', 하위 '+sub.length+'개 '+(expanded?'접기':'펼치기'):' 설명 보기'));
  if(sub.length)btn.setAttribute('aria-expanded',String(expanded));
- const title=document.createElement('span');title.className='node-name';title.textContent=n.title;
- const meta=document.createElement('span');meta.className='node-meta';
- meta.textContent=sub.length?(expanded?'하위 '+sub.length+'개 · 접기':'하위 '+sub.length+'개'):'';
- btn.append(title);if(meta.textContent)btn.append(meta);
+ const label=make('span','node-label');
+ const title=make('span','node-name',n.title);
+ // 과목은 "1과목 · 데이터 이해"를 작은 번호 줄과 큰 이름으로 나눠 보여 줍니다.
+ const subject=level===1&&/^(\d+과목)\s*·\s*(.+)$/.exec(n.title);
+ if(subject){label.append(make('span','node-eyebrow',subject[1]));title.textContent=subject[2]}
+ label.append(title);
+ if(level>=2&&total)label.append(make('span','node-count',String(total)));
+ btn.append(make('span','star'),label);
  btn.addEventListener('pointerdown',event=>{
   if(event.button!==0||event.pointerType==='touch'&&event.isPrimary===false)return;
   event.stopPropagation();
@@ -230,8 +263,7 @@ function mapCard(n,p){
  connect.title='다른 개념 카드로 드래그하여 연결';
  connect.setAttribute('aria-label',n.title+'에서 다른 개념으로 연결');
  connect.dataset.sourceId=n.id;
- connect.style.left=(p.x+cardSize(p.level).w/2)+'px';
- connect.style.top=p.y+'px';
+ const hp=handlePoint(n.id);connect.style.left=hp.x+'px';connect.style.top=hp.y+'px';
  connect.addEventListener('pointerdown',e=>startConnectionDrag(e,n.id,connect));
  connect.addEventListener('click',e=>{e.preventDefault();e.stopPropagation()});
  el('nodes').append(connect);
@@ -241,7 +273,7 @@ let activeConnection=null;
 function positionConnectHandles(){
  for(const handle of el('nodes').querySelectorAll('.map-connect-handle')){
   const p=mapPositions.get(handle.dataset.sourceId);
-  if(p){handle.style.left=(p.x+cardSize(p.level).w/2)+'px';handle.style.top=p.y+'px'}
+  const hp=handlePoint(handle.dataset.sourceId);if(hp){handle.style.left=hp.x+'px';handle.style.top=hp.y+'px'}
  }
 }
 function drawConnectionPreview(fromId,clientX,clientY){
@@ -252,10 +284,10 @@ function drawConnectionPreview(fromId,clientX,clientY){
   svg.setAttribute('aria-hidden','true');
   el('mapArea').append(svg);
  }
- const start=mapPositions.get(fromId);
+ const start=handlePoint(fromId);
  if(!start)return;
  const rect=el('mapArea').getBoundingClientRect();
- const x1=rect.width/2+mapCamera.x+(start.x+116-rect.width/2)*mapCamera.scale;
+ const x1=rect.width/2+mapCamera.x+(start.x-rect.width/2)*mapCamera.scale; // 연결 손잡이 자리
  const y1=rect.height/2+mapCamera.y+(start.y-rect.height/2)*mapCamera.scale;
  const x2=clientX-rect.left,y2=clientY-rect.top;
  svg.setAttribute('viewBox','0 0 '+rect.width+' '+rect.height);
@@ -265,9 +297,7 @@ function drawConnectionPreview(fromId,clientX,clientY){
  const path=document.createElementNS('http://www.w3.org/2000/svg','path');
  const bend=Math.min(Math.abs(x2-x1)*.4,120);
  path.setAttribute('d','M '+x1+' '+y1+' C '+(x1+bend)+' '+y1+' '+(x2-bend)+' '+y2+' '+x2+' '+y2);
- path.setAttribute('fill','none');path.setAttribute('stroke','#dcdce3');
- path.setAttribute('stroke-width','2');path.setAttribute('stroke-dasharray','5 5');
- path.setAttribute('stroke-linecap','round');
+ path.setAttribute('class','connection-preview-line');
  svg.append(path);
 }
 function connectionDropTarget(clientX,clientY,source){
@@ -335,28 +365,34 @@ function startConnectionDrag(e,source,handle){
  handle.addEventListener('lostpointercapture',cancel);
 }
 function mapConnection(from,to,container,variant,color){
- // Connect at the outside of each actual rectangle, not at the center.
- // Neutral, low-contrast connectors reduce visual noise between text cards.
- function edgePoint(a,b){
-  const size=cardSize(a.level),halfW=size.w/2,halfH=size.h/2;
-  const dx=b.x-a.x,dy=b.y-a.y;
-  const factor=1/Math.max(Math.abs(dx)/(halfW+4),Math.abs(dy)/(halfH+4),.000001);
-  return {x:a.x+dx*factor,y:a.y+dy*factor};
+ // 별자리처럼: 가운데에서 바깥쪽으로 휘어 나가는 곡선. 선은 점 가장자리에서 시작하고 끝납니다.
+ const o=mapPositions.get(root)||from;
+ let c1,c2;
+ if(variant){ // 직접 이은 선: 가운데 쪽으로 살짝 휜 곡선
+  const mx=(from.x+to.x)/2,my=(from.y+to.y)/2;c1=c2={x:mx+(o.x-mx)*.22,y:my+(o.y-my)*.22};
+ }else{
+  const tx=to.x-o.x,ty=to.y-o.y,dt=Math.hypot(tx,ty)||1,ux=tx/dt,uy=ty/dt,df=Math.hypot(from.x-o.x,from.y-o.y);
+  const back=dt-(dt-df)*.35;c2={x:o.x+ux*back,y:o.y+uy*back};
+  c1=df<1?{x:o.x+ux*dt*.3,y:o.y+uy*dt*.3}:{x:(from.x+c2.x)/2,y:(from.y+c2.y)/2};
  }
- const fromEdge=edgePoint(from,to),toEdge=edgePoint(to,from);
- const dx=toEdge.x-fromEdge.x,dy=toEdge.y-fromEdge.y;
- const distance=Math.hypot(dx,dy);
- if(distance<4)return;
- // 주로 가로로 뻗는 선은 가로로, 세로로 뻗는 선은 세로로 부드럽게 휩니다.
- const horizontal=Math.abs(dx)>=Math.abs(dy)*.8;
- const bx=horizontal?dx*.5:0,by=horizontal?0:dy*.5;
- const d='M '+fromEdge.x+' '+fromEdge.y+' C '+(fromEdge.x+bx)+' '+(fromEdge.y+by)+' '+(toEdge.x-bx)+' '+(toEdge.y-by)+' '+toEdge.x+' '+toEdge.y;
+ const trim=(p,q,r)=>{const dx=q.x-p.x,dy=q.y-p.y,d=Math.hypot(dx,dy)||1;return {x:p.x+dx/d*r,y:p.y+dy/d*r}};
+ const s1=trim(from,c1,starRadius(from.id,from.level)+3),s2=trim(to,c2,starRadius(to.id,to.level)+3);
+ if(Math.hypot(s2.x-s1.x,s2.y-s1.y)<4)return null;
+ const d='M '+s1.x+' '+s1.y+' C '+c1.x+' '+c1.y+' '+c2.x+' '+c2.y+' '+s2.x+' '+s2.y;
  const active=variant?(from.id===focus||to.id===focus):(to.id===focus||from.id===focus||(focusPath.has(from.id)&&focusPath.has(to.id)));
- const visual=makeSVG('path',{d,class:(variant?'concept-crosslink':'concept-branch lv-'+Math.min(to.level??3,3))+(active?' active-concept-line':'')+(!variant&&!active&&focus!==root&&!focusPath.has(from.id)?' is-dim':''),fill:'none'},container);
- if(!variant&&color?.key)visual.setAttribute('data-color',color.key);
- if(variant&&color&&color.a&&color.b){
+ const dim=!variant&&!active&&focus!==root&&!focusPath.has(from.id);
+ if(!variant){
+  const visual=makeSVG('path',{d,class:'concept-branch lv-'+Math.min(to.level??3,3)+(active?' active-concept-line':'')+(dim?' is-dim':''),fill:'none'},container);
+  if(color?.key)visual.setAttribute('data-color',color.key);
+  return null;
+ }
+ // 직접 이은 연결선: 마우스를 올리거나 키보드로 고르면 빨갛게 바뀌어 '누르면 삭제'임을 알려 줍니다.
+ const group=makeSVG('g',{class:'crosslink-group'},container);
+ makeSVG('path',{d,class:'concept-crosslink'+(active?' active-concept-line':''),fill:'none'},group);
+ if(color&&color.a&&color.b){
   const titleA=byId(color.a)?.title||'',titleB=byId(color.b)?.title||'';
-  const hit=makeSVG('path',{d,class:'concept-link-hit',stroke:'transparent','stroke-width':'21',fill:'none','pointer-events':'stroke','aria-label':titleA+'와 '+titleB+' 연결 삭제'},container);
+  const hit=makeSVG('path',{d,class:'concept-link-hit',stroke:'transparent','stroke-width':'21',fill:'none','pointer-events':'stroke','aria-label':titleA+'와 '+titleB+' 연결 삭제'},group);
+  makeSVG('title',{},hit).textContent='「'+titleA+'」 ↔ 「'+titleB+'」 · 누르면 연결 삭제';
   hit.setAttribute('tabindex','0');hit.setAttribute('role','button');
   const removeLink=(event)=>{
    event.preventDefault();event.stopPropagation();
@@ -367,9 +403,8 @@ function mapConnection(from,to,container,variant,color){
   hit.addEventListener('click',removeLink);
   hit.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){removeLink(event)}});
   hit.addEventListener('pointerdown',event=>event.stopPropagation());
-  visual.classList.add('removable-link');
  }
-
+ return null;
 }
 function repaintMapConnections(){
  const edges=el('edges');edges.replaceChildren();
@@ -379,6 +414,14 @@ function repaintMapConnections(){
  edges.style.left=minX+'px';edges.style.top=minY+'px';
  edges.style.width=(maxX-minX)+'px';edges.style.height=(maxY-minY)+'px';
  edges.setAttribute('viewBox',[minX,minY,maxX-minX,maxY-minY].join(' '));
+ // 과목마다 옅은 성운: 과목 점보다 조금 바깥에 큰 타원 빛
+ const o=mapPositions.get(root),defs=makeSVG('defs',{},edges);
+ for(const n of nodes){
+  const sp=mapPositions.get(n.id);if(!o||!sp||sp.level!==1)continue;
+  const key=n.color||'root',gid='nebula-'+key;
+  if(!defs.querySelector('#'+gid)){const g=makeSVG('radialGradient',{id:gid,'data-color':key},defs);makeSVG('stop',{offset:'0',class:'nebula-core'},g);makeSVG('stop',{offset:'1',class:'nebula-edge'},g)}
+  makeSVG('ellipse',{cx:o.x+(sp.x-o.x)*1.35,cy:o.y+(sp.y-o.y)*1.35,rx:320,ry:250,fill:'url(#'+gid+')',class:'nebula'},edges);
+ }
  for(const n of nodes){
   const pos=mapPositions.get(n.id),parent=mapPositions.get(n.parent);
   if(pos&&parent)mapConnection({...parent,id:n.parent},{...pos,id:n.id},edges,false,{key:n.color||'root'});
@@ -391,6 +434,7 @@ function repaintMapConnections(){
 function renderMap(){
  const area=el('mapArea');if(!area.clientWidth||!area.clientHeight)return;
  focusPath=new Set(ancestors(focus).map(x=>x.id));
+ questionTotals=computeQuestionTotals();
  mapPositions=mapGraphLayout();
  const layer=el('nodes'),orbits=el('orbits'),edges=el('edges');
  layer.replaceChildren();orbits.replaceChildren();edges.replaceChildren();
@@ -408,6 +452,9 @@ function renderMap(){
 function applyMapCamera(){
  el('mapCamera').style.transform='translate3d('+mapCamera.x+'px,'+mapCamera.y+'px,0) scale('+mapCamera.scale+')';
  el('zoomLevel').textContent=Math.round(mapCamera.scale*100)+'%';
+ // 60% 아래로 줄이면 선이 머리카락처럼 가늘어지지 않게, 화면에서 보이는 굵기를 그만큼 보정합니다.
+ const k=Math.max(1,.6/mapCamera.scale).toFixed(3);
+ if(applyMapCamera.k!==k){applyMapCamera.k=k;el('edges').style.setProperty('--edge-k',k)}
 }
 function zoomMapAt(next,clientX,clientY){
  next=zoomClamp(next);if(Math.abs(next-mapCamera.scale)<1e-7)return;

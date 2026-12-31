@@ -16,8 +16,8 @@
   --color-text-muted:#6b6964;        /* 흰 바탕 대비 5.5:1 */
   --color-border:#e5e3df;
   --color-border-strong:#c8c4be;
-  --color-dot:rgb(55 53 47 / .14);
-  --color-edge:#cfccc6;
+  --color-dot:rgb(55 53 47 / .08);
+  --color-edge:#c9c5be;
   --color-accent:#0b6fcf;            /* 누를 수 있는 것과 현재 위치에만 */
   --color-accent-hover:#095db0;
   --color-on-accent:#ffffff;
@@ -33,9 +33,9 @@
   --color-overlay:rgb(15 15 15 / .4);
 
   /* 과목 태그 (바탕 / 글자 / 점) */
-  --tag-a-bg:#ddf3e4;--tag-a-fg:#1c5d33;--tag-a-dot:#2e9e57;
-  --tag-b-bg:#fde8d6;--tag-b-fg:#80380a;--tag-b-dot:#d9730d;
-  --tag-c-bg:#e1ecfa;--tag-c-fg:#1b4f87;--tag-c-dot:#3a7fd5;
+  --tag-a-bg:#e3f5ed;--tag-a-fg:#1a5d48;--tag-a-dot:#2f9474;  /* 과목 색 3개는 OKLCH 밝기·채도를 맞춘 값 */
+  --tag-b-bg:#fdece3;--tag-b-fg:#704327;--tag-b-dot:#b16d41;
+  --tag-c-bg:#ebf0ff;--tag-c-fg:#414d79;--tag-c-dot:#6a7cbf;
   --tag-rose-bg:#fbe4ec;--tag-rose-fg:#8a2650;--tag-rose-dot:#d4497f;
   --tag-yellow-bg:#fbf3db;--tag-yellow-fg:#6b5208;--tag-yellow-dot:#c29b0c;
   --tag-root-bg:#eceae6;--tag-root-fg:#37352f;--tag-root-dot:#787671;
@@ -73,8 +73,8 @@
     --color-text-muted:#a3a29e;
     --color-border:#2f2f2f;
     --color-border-strong:#474745;
-    --color-dot:rgb(255 255 255 / .09);
-    --color-edge:#4a4946;
+    --color-dot:rgb(255 255 255 / .05);
+    --color-edge:#4d4b48;
     --color-accent:#4c9be8;
     --color-accent-hover:#6eb0ef;
     --color-on-accent:#0d1b2a;
@@ -88,9 +88,9 @@
     --color-danger:#f07a74;
     --color-danger-subtle:#3b1f1e;
     --color-overlay:rgb(0 0 0 / .6);
-    --tag-a-bg:#1f3a2a;--tag-a-fg:#a6e2b8;--tag-a-dot:#4cc277;
-    --tag-b-bg:#43301f;--tag-b-fg:#f7c79b;--tag-b-dot:#ee9a4d;
-    --tag-c-bg:#1e3049;--tag-c-fg:#a9cbf3;--tag-c-dot:#5d9ae6;
+    --tag-a-bg:#1b342a;--tag-a-fg:#abdec9;--tag-a-dot:#65bf9f;
+    --tag-b-bg:#3c291d;--tag-b-fg:#f2c7ad;--tag-b-dot:#dd996f;
+    --tag-c-bg:#282d40;--tag-c-fg:#c3cff9;--tag-c-dot:#95a7ea;
     --tag-rose-bg:#45222f;--tag-rose-fg:#f4b1ca;--tag-rose-dot:#e2709b;
     --tag-yellow-bg:#3d3520;--tag-yellow-fg:#f0d98d;--tag-yellow-dot:#d8b43a;
     --tag-root-bg:#2f2f2f;--tag-root-fg:#e6e5e3;--tag-root-dot:#a3a29e;
@@ -184,10 +184,29 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
 /* ───────── 4. 마인드맵 ───────── */
 .map-area{
-  position:relative;overflow:hidden;isolation:isolate;overscroll-behavior:contain;
+  position:relative;overflow:hidden;overflow:clip;isolation:isolate;overscroll-behavior:contain; /* clip: 키보드로 연결선을 골라도 지도가 밀려 올라가지 않게 */
+  /* 지도는 라이트·다크 모드 모두 밤하늘. 지도 안의 버튼·범례도 아래 토큰을 따라 어두워집니다. */
+  color-scheme:dark;
+  --color-canvas:#0e1014;--color-raised:#161920;--color-surface:#1c2230;--color-surface-hover:#232b3a;
+  --color-border:#262d3a;--color-border-strong:#3a4354;
+  --color-text:#d6dae3;--color-text-strong:#f2f4f8;--color-text-muted:#8b93a3;--color-edge:#8b93a3;
+  --color-accent:#7fb0ff;--color-focus:#9cc2ff;--color-danger:#ff8a80;
+  /* 과목 색: 채도를 낮춘 달빛 톤(OKLCH 밝기 .82, 채도 .05). 세이지·샌드·더스티블루 */
+  --tag-a-dot:#a7cfbc;--tag-b-dot:#d8c0a1;--tag-c-dot:#afc6e5;--tag-rose-dot:#dcb3c0;--tag-yellow-dot:#d9cd9c;--tag-root-dot:#d3d6dc;
+  /* 지도 전용 색: 선, 고른 선, 별 번짐, 성운 진하기 */
+  --map-line:#e9e4d8;--map-line-active:#f3efe6;--star-glow:14%;--nebula-strength:.07;
+  --shadow-card:0 0 0 1px rgb(0 0 0 / .3);--shadow-card-hover:0 8px 24px rgb(0 0 0 / .45);--shadow-pop:0 16px 40px rgb(0 0 0 / .55);
   background-color:var(--color-canvas);
-  background-image:radial-gradient(circle,var(--color-dot) 1px,transparent 1.2px);
-  background-size:24px 24px;
+  /* 별 가루: 크기가 다른 두 타일을 겹쳐 반복이 덜 보이게 */
+  background-image:
+    radial-gradient(1px 1px at 23px 41px,rgb(255 255 255 / .55),transparent),
+    radial-gradient(1px 1px at 131px 17px,rgb(255 255 255 / .35),transparent),
+    radial-gradient(1.4px 1.4px at 207px 133px,rgb(255 255 255 / .5),transparent),
+    radial-gradient(1px 1px at 77px 189px,rgb(255 255 255 / .3),transparent),
+    radial-gradient(1px 1px at 59px 97px,rgb(255 255 255 / .22),transparent),
+    radial-gradient(1px 1px at 173px 271px,rgb(255 255 255 / .4),transparent),
+    radial-gradient(1.2px 1.2px at 293px 59px,rgb(255 255 255 / .3),transparent);
+  background-size:240px 240px,240px 240px,240px 240px,240px 240px,370px 330px,370px 330px,370px 330px;
 }
 .map-camera{position:absolute;inset:0;z-index:2;transform-origin:50% 50%;will-change:transform;cursor:grab;touch-action:none;overflow:visible}
 .map-area.is-panning .map-camera{cursor:grabbing}
@@ -197,59 +216,75 @@ button:disabled{opacity:.4;cursor:not-allowed}
 .edge-layer{position:absolute;overflow:visible;pointer-events:none}
 #nodes{position:absolute;inset:0;overflow:visible;pointer-events:none}
 
-/* 가지: 과목 색, 가운데에 가까울수록 굵게 */
-#edges .concept-branch{stroke:var(--tag-dot,var(--color-edge));stroke-opacity:.55;stroke-width:2;fill:none;stroke-linecap:round;pointer-events:none;transition:stroke-opacity .2s ease}
-#edges .concept-branch.lv-1{stroke-width:4}
-#edges .concept-branch.lv-2{stroke-width:2.75}
-#edges .concept-branch.is-dim{stroke-opacity:.22}
-#edges .concept-crosslink{stroke:var(--color-text-muted);stroke-opacity:.45;stroke-width:1.25;fill:none;stroke-dasharray:4 6;pointer-events:none}
-#edges .active-concept-line{stroke-opacity:1}
-#edges .concept-crosslink.active-concept-line{stroke:var(--color-accent);stroke-opacity:1}
-#edges .concept-link-hit{pointer-events:stroke;cursor:pointer}
+/* 별자리 선: 색은 별(점)과 성운에만 두고, 선은 모두 은백색 한 가지입니다.
+ * 지금 고른 갈래만 더 밝고 살짝 빛납니다.
+ * --edge-k: 60% 아래로 축소하면 atlas.js가 1보다 크게 올려서 선이 화면에서 사라지지 않게 합니다. */
+#edges{--edge-k:1}
+#edges .nebula{pointer-events:none}
+#edges .nebula-core{stop-color:var(--tag-dot);stop-opacity:var(--nebula-strength)}
+#edges .nebula-edge{stop-color:var(--tag-dot);stop-opacity:0}
+#edges .concept-branch{stroke:var(--map-line);stroke-opacity:.16;stroke-width:calc(.75px * var(--edge-k));fill:none;stroke-linecap:round;pointer-events:none}
+#edges .concept-branch.lv-1{stroke-opacity:.24;stroke-width:calc(1px * var(--edge-k))}
+#edges .concept-branch.is-dim{stroke-opacity:.07}
+#edges .concept-branch.active-concept-line{stroke:var(--map-line-active);stroke-opacity:.72;stroke-width:calc(1px * var(--edge-k))}
+#edges .concept-branch.lv-1.active-concept-line{stroke-width:calc(1.3px * var(--edge-k))}
+#edges .concept-crosslink{stroke:var(--map-line);stroke-opacity:.22;stroke-width:calc(1px * var(--edge-k));fill:none;stroke-linecap:round;stroke-dasharray:calc(4px * var(--edge-k)) calc(6px * var(--edge-k));pointer-events:none}
+#edges .concept-crosslink.active-concept-line{stroke:var(--map-line-active);stroke-opacity:.6}
+#edges .concept-link-hit{pointer-events:stroke;cursor:pointer;outline:none}
+/* 누르면 삭제되는 선이므로, 가리키거나 키보드로 고르면 빨간 실선으로 바뀝니다 */
+@media (hover:hover) and (pointer:fine){#edges .crosslink-group:hover .concept-crosslink{stroke:var(--color-danger);stroke-opacity:1;stroke-dasharray:none}}
+#edges .crosslink-group:focus-within .concept-crosslink{stroke:var(--color-danger);stroke-opacity:1;stroke-dasharray:none;stroke-width:calc(3px * var(--edge-k))}
 #connectionPreview{position:absolute;inset:0;z-index:8;pointer-events:none;overflow:visible}
+#connectionPreview .connection-preview-line{fill:none;stroke:var(--color-accent);stroke-width:2;stroke-dasharray:6 6;stroke-linecap:round}
 
-/* 카드: 단계마다 크기·모양이 다릅니다 (atlas.js CARD_SIZES와 같은 값) */
+/* 별: 점 하나 + 바깥쪽 라벨. --r(점 반지름)은 atlas.js가 기출 문항 수로 정합니다.
+ * 누르는 영역은 점보다 넉넉한 원(최소 28px)이고, 라벨을 눌러도 같은 버튼입니다. */
 .mind-node.node{
-  position:absolute;pointer-events:auto;
-  transform:translate(-50%,-50%);
-  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;
-  padding:0 16px;
-  border:1px solid var(--color-border);border-radius:var(--radius-lg);
-  background:var(--color-raised);color:var(--color-text);
-  box-shadow:var(--shadow-card);text-align:left;
-  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;
-  transition:box-shadow .15s ease,border-color .15s ease,opacity .2s ease;
+  position:absolute;pointer-events:auto;transform:translate(-50%,-50%);
+  width:max(28px,calc(var(--r) * 2 + 10px));height:max(28px,calc(var(--r) * 2 + 10px));
+  display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:none;color:var(--color-text);
+  cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:opacity .2s ease;
 }
-.mind-node.lv-0{width:200px;height:72px}
-.mind-node.lv-1{width:236px;height:88px}
-.mind-node.lv-2{width:208px;height:76px}
-.mind-node.lv-3{width:184px;height:60px;padding:0 14px}
-@media (hover:hover) and (pointer:fine){.mind-node.node:hover{box-shadow:var(--shadow-card-hover);border-color:var(--color-border-strong);z-index:5;opacity:1}}
-.mind-node .node-name{
-  width:100%;font-size:16px;font-weight:600;line-height:1.35;color:var(--color-text-strong);
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;pointer-events:none;
+.mind-node .star{
+  position:relative;width:calc(var(--r) * 2);height:calc(var(--r) * 2);border-radius:50%;background:var(--tag-dot);pointer-events:none;
+  box-shadow:0 0 calc(var(--r) * 2.6) calc(var(--r) * .5) color-mix(in srgb,var(--tag-dot) var(--star-glow),transparent);
+  transition:transform .15s var(--ease-out);
 }
-.mind-node .node-meta{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--color-text-muted);white-space:nowrap;pointer-events:none}
+/* 접힌 하위 개념이 있으면 점선 고리 */
+.mind-node.has-hidden .star{outline:1px dashed color-mix(in srgb,var(--tag-dot) 70%,transparent);outline-offset:3px}
+/* 고른 개념: 실선 고리 */
+.mind-node.selected .star::after{content:"";position:absolute;inset:-7px;border:1.25px solid var(--tag-dot);border-radius:50%}
+.mind-node.is-root .star{background:#fff;box-shadow:0 0 18px 4px rgb(255 255 255 / .25)}
+.mind-node.is-root .star::before{content:"";position:absolute;inset:-23px;border:1px solid rgb(255 255 255 / .18);border-radius:50%}
+.mind-node.is-root.selected .star::after{display:none}
 
-/* 0 가운데 */
-.mind-node.is-root{background:var(--color-text-strong);border-color:var(--color-text-strong);align-items:center;text-align:center}
-.mind-node.is-root .node-name{color:var(--color-bg);font-size:20px;font-weight:700;text-align:center}
-.mind-node.is-root .node-meta{color:color-mix(in srgb,var(--color-bg) 72%,transparent)}
-/* 1 과목: 과목 색 카드 */
-.mind-node.lv-1{background:var(--tag-bg);border-color:color-mix(in srgb,var(--tag-dot) 45%,transparent)}
-.mind-node.lv-1 .node-name{font-size:18px;font-weight:700;color:var(--tag-fg)}
-.mind-node.lv-1 .node-meta{color:var(--tag-fg);opacity:.8}
-/* 2 주제: 흰 카드 + 왼쪽 과목 색 띠 */
-.mind-node.lv-2{border-left:4px solid var(--tag-dot);padding-left:14px}
-/* 3+ 세부 개념: 작은 카드 */
-.mind-node.lv-3{border-left:3px solid color-mix(in srgb,var(--tag-dot) 60%,transparent);padding-left:12px}
-.mind-node.lv-3 .node-name{font-size:14.5px;font-weight:500;line-height:1.35}
-.mind-node.lv-3 .node-meta{font-size:12px}
-
-.mind-node.node.is-dim{opacity:.5}
-.mind-node.node.selected{opacity:1;border-color:var(--color-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--color-accent) 25%,transparent),var(--shadow-card-hover);z-index:7}
-.mind-node.lv-2.selected,.mind-node.lv-3.selected{border-left-color:var(--color-accent)}
-.mind-node.node.card-dragging{cursor:grabbing;z-index:12;box-shadow:var(--shadow-pop)}
+.mind-node .node-label{
+  position:absolute;white-space:nowrap;line-height:1.25;pointer-events:auto;cursor:inherit;
+  text-shadow:0 0 2px var(--color-canvas),0 0 3px var(--color-canvas),0 0 5px var(--color-canvas);
+}
+.mind-node.side-r .node-label{left:calc(50% + var(--r) + 8px);top:50%;transform:translateY(-50%);text-align:left}
+.mind-node.side-l .node-label{right:calc(50% + var(--r) + 8px);top:50%;transform:translateY(-50%);text-align:right}
+.mind-node.side-t .node-label{bottom:calc(50% + var(--r) + 7px);left:50%;transform:translateX(-50%);text-align:center}
+.mind-node.side-b .node-label{top:calc(50% + var(--r) + 7px);left:50%;transform:translateX(-50%);text-align:center}
+.mind-node.is-root .node-label{top:calc(50% + 34px)}
+.mind-node .node-name{font-size:15px;font-weight:500;letter-spacing:-.01em;color:var(--color-text);word-break:keep-all}
+.mind-node.lv-3 .node-name{font-size:14px;font-weight:400;color:var(--color-text-muted)}
+.mind-node .node-count{margin-left:5px;font-size:12px;font-weight:600;color:var(--tag-dot);font-variant-numeric:tabular-nums}
+.mind-node.lv-1 .node-label{display:flex;flex-direction:column;gap:1px}
+.mind-node.side-l.lv-1 .node-label{align-items:flex-end}
+.mind-node.side-t.lv-1 .node-label,.mind-node.side-b.lv-1 .node-label{align-items:center}
+.mind-node .node-eyebrow{font-size:12px;font-weight:600;letter-spacing:.06em;color:var(--tag-dot)}
+.mind-node.lv-1 .node-name{font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--color-text-strong)}
+.mind-node.is-root .node-name{font-size:15px;font-weight:700;letter-spacing:.18em;color:var(--color-text-strong)}
+.mind-node.selected .node-name{font-weight:700;color:var(--color-text-strong)}
+@media (hover:hover) and (pointer:fine){
+  .mind-node.node:hover{opacity:1;z-index:5}
+  .mind-node.node:hover .star{transform:scale(1.25)}
+  .mind-node.node:hover .node-name{color:var(--color-text-strong)}
+}
+.mind-node.node.is-dim{opacity:.45}
+.mind-node.node.selected{opacity:1;z-index:7}
+.mind-node.node.card-dragging{cursor:grabbing;z-index:12}
 .mind-node.connect-drop-target{outline:2px dashed var(--color-accent);outline-offset:4px}
 .map-camera.is-gliding{transition:transform .35s var(--ease-out)}
 .map-area.connecting-concepts{cursor:crosshair}
@@ -269,9 +304,10 @@ button:disabled{opacity:.4;cursor:not-allowed}
 
 .legend{
   position:absolute;left:var(--space-4);bottom:var(--space-4);z-index:7;
-  display:flex;gap:var(--space-2);margin:0;padding:0;list-style:none;
+  display:flex;gap:var(--space-4);margin:0;padding:var(--space-2) var(--space-4);list-style:none;
+  border:1px solid var(--color-border);border-radius:var(--radius-lg);background:var(--color-raised);box-shadow:var(--shadow-card-hover);
 }
-.legend li{display:inline-flex;align-items:center;gap:var(--space-2);padding:var(--space-1) var(--space-3);border-radius:var(--radius-full);background:var(--tag-bg);color:var(--tag-fg);font-size:var(--text-sm);font-weight:500}
+.legend li{display:inline-flex;align-items:center;gap:var(--space-2);color:var(--color-text);font-size:var(--text-sm);font-weight:500}
 .legend li::before{content:"";width:.5rem;height:.5rem;border-radius:50%;background:var(--tag-dot)}
 
 .map-controls{
